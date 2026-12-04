@@ -331,7 +331,38 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 
 - 源码保持**零依赖 ESM TypeScript**（跟宿主同构，`tsx` 直接加载）。
 - 人读文案放 `ui-text.ts`，给模型读的正文放 `model-text.ts`，两者都要 zh/en。
-- 新增配置键：必须同时出现在 `defaults()` 与配置组 schema 里，路径以 `worlds.rhythm.` 开头
-  （`dryMountWorld` 会检查，缺一个直接 FAIL）。
+- 新增配置键（1.2.0 起）：加进 `src/settings.ts` 的 `RhythmSettings` + `SETTINGS_DEFAULTS` + 对应的
+  `NUMBER_KEYS`/`BOOLEAN_KEYS`/`TEXT_LIMIT` 表，再在 `src/panel-model.ts` 的某个页里挂一行；
+  `ui-text.ts` 补 zh/en 标题与说明。宿主配置面只剩 `worlds.rhythm.enabled/debug` 两项。
 - 新增工具：名字用 `rhythm_` 前缀，写进 `describe`，跑 `check.mjs --write` 更新 `describe.json`。
 - 新增事件：写进 `describe.events`（含 zh/en 描述与 trigger）。
+
+## 9. 1.2.0 之后的代码地图
+
+| 文件 | 管什么 |
+|---|---|
+| `src/world.ts` | World 本体：事件与计时、叫醒与退避、睡眠窗口、做梦、在场探测、面板 `invoke` |
+| `src/settings.ts` | 37 项设置的类型、出厂值、读盘/校验/写盘、从旧 `worlds.rhythm` 的一次性迁移 |
+| `src/channels.ts` | 渠道表（别名 + 可信发信人）、`channels.json` 读写、`quoteAllowed()` 信任判定、渠道名显示 |
+| `src/context.ts` | 从事件流里取「最后一句人话 / 它自己说的话」，判会话类型（群聊/私聊） |
+| `src/model-text.ts` | 给模型看的正文：开场、事实行、引用渲染、收尾（渠道中性，不写「气泡」「微信」） |
+| `src/messages.ts` | `messages.json`：五种提示的模板、占位符、只补缺失键的迁移 |
+| `src/panel-model.ts` | 八个面板页的字段模型（key/kind/label/hint），服务端算好标签 |
+| `src/webui/client.js` | 浏览器侧面板（纯 ESM，无 import，自带 zh/en；状态页/表单页/渠道三格表/文案页） |
+| `src/presence.ts` | 锁屏与空闲探测（PowerShell 内联 C#，5 秒缓存） |
+| `src/diagnostics.ts` | 诊断模式：`diagnostics.json` + `debug.log`（256KB 轮转） |
+| `src/state.ts` | `state.json`：今日计数、睡眠会话、搭话意愿；原子写 |
+
+**信任模型（引用）**，判定顺序写在 `src/channels.ts` 的 `quoteAllowed()`：
+
+1. `desktop-pet`（对话窗口）永远可引用；
+2. `console` 既不引用也不提示；
+3. 群聊一律只给渠道名；
+4. 该渠道在 `channels.json` 里填了发信人 → 只认 `渠道:账号id`（事件 `senderKey` 或 `meta` 里的 id 字段）；
+5. 其余一律只给渠道名（正文「微信上有新的消息。」）。
+
+渠道表里**没有内置白名单**：不填发信人就不引用内容，这是 1.2.0 的默认姿态，
+对应官方 `injection-risk` 的定义（第三方文字进入 `origin=internal` 的事件）。
+
+**调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（436 条断言）、
+`check.mjs --write`（改了工具/事件声明后重写 `describe.json`）。

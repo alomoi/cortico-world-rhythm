@@ -1,0 +1,292 @@
+/**
+ * 作息自己的设置文件。
+ *
+ * 为什么不放 `worlds.rhythm`：宿主的配置面只支持标量、枚举与二元数组，
+ * 表达不了「一个渠道 + 一串发信人」这类结构（渠道表在 channels.ts），
+ * 而且 World 也没有写配置的通道。设置搬进 `<dataDir>/rhythm/settings.json` 之后，
+ * 面板（webUi）就能自己画分页、自己存，不必挤在宿主那张配置页里。
+ *
+ * 兼容：1.1.x 及以前的值都在 `worlds.rhythm` 里。第一次运行时从这里读一次搬过来，
+ * 之后只认本文件；搬过什么会记进 diagnostics，方便查「为什么值变了」。
+ */
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { writeJsonAtomic } from './state.ts';
+
+export interface RhythmSettings {
+  /** 安静多少分钟后第一次叫醒；0 关闭计时。 */
+  quietMinutes: number;
+  /** 一次叫醒之后，若还是没人说话，隔多久再叫醒一次。 */
+  repeatMinutes: number;
+  /** 一段安静里最多叫醒几次；0 表示不限。 */
+  maxRounds: number;
+  /** 间隔的随机浮动比例（0–0.5）。 */
+  jitter: number;
+  /** 睡眠时段 `HH:MM-HH:MM`；留空表示不启用。 */
+  sleepWindow: string;
+  /** 休息时段，可写多个，逗号分隔。 */
+  restWindows: string;
+  /** 一天最多叫醒几次；0 表示不限。 */
+  dailyCap: number;
+  /** 搭话意愿：按未回应次数递减再次叫醒的频率。 */
+  willingnessEnabled: boolean;
+  /** 意愿最低时的绝对封顶（分钟）。 */
+  willingnessMaxMinutes: number;
+  /** 递减期间是否加一句情绪提示。 */
+  willingnessHint: boolean;
+  /** 到点按概率跳过这一次（0–1）。预留，不进界面。 */
+  skipChance: number;
+  /** 睡眠时段的两条提示。 */
+  sleepHint: boolean;
+  /** 入睡预告与真正入睡之间的宽限期（分钟）；0 = 两段合成一段。 */
+  bedtimeGraceMinutes: number;
+  /** 被吵醒时的兜底提示。 */
+  wakeHint: boolean;
+  /** 同一场打扰的合并间隔（分钟）。 */
+  wakeGapMinutes: number;
+  /** 「被吵醒」提示的保鲜期（秒）。 */
+  wakeHintSeconds: number;
+  /** 额外认定为「搭话」的工具名，逗号分隔。 */
+  speakTools: string;
+  /** 不算「搭话」的工具名，逗号分隔。 */
+  speakIgnore: string;
+  /** 宽松匹配：工具名里出现说话动词就算。 */
+  speakMatchAnywhere: boolean;
+  /** 影子模式：只计算与记日志，不投递事件。 */
+  dryRun: boolean;
+  /** 叫醒正文里带「最后谁在说话 / 它上次开口有没有被接」这些事实。 */
+  contextAware: boolean;
+  /** 允许在上下文可能丢失时引用原话。 */
+  contextQuotes: boolean;
+  /** 安静超过这么多分钟，就认为该复习一下。 */
+  contextStaleMinutes: number;
+  /** 渠道别名（兼容 1.1.x）：`clawbridge=微信, qq=QQ`。渠道表里的别名优先。 */
+  channelAliases: string;
+  /** 叫醒后核对工具回执，据实排除发送失败的那一轮。 */
+  verifySpeakReceipts: boolean;
+  /** 叫醒时探测锁屏/空闲（仅 Windows 生效）。 */
+  awayDetection: boolean;
+  /** 超过这么多分钟无输入，就提示「可能在忙」。 */
+  awayIdleMinutes: number;
+  /** 锁屏期间跳过叫醒。 */
+  pauseWhenLocked: boolean;
+  /** 是否把探测结果写进叫醒正文。 */
+  awayHint: boolean;
+  /** 是否用 Add-Type 取键鼠空闲秒数（会触发运行时编译）。 */
+  awayIdleProbe: boolean;
+  /** 夜里做梦总开关。 */
+  dreamEnabled: boolean;
+  /** 每夜做梦的概率（0–1）。 */
+  dreamChance: number;
+  /** 入睡多久后才可能做梦。 */
+  dreamAfterMinutes: number;
+  /** 一夜最多几次梦。 */
+  dreamMaxPerNight: number;
+  /** 梦的小本本路径（相对 Coo 的工作区）；留空则不提示。 */
+  dreamDiary: string;
+  /** 只用旧白名单判断「有人回来了」。 */
+  knownChannelsOnly: boolean;
+  /** 不算「有人回来了」的事件类型，逗号分隔。 */
+  activityIgnore: string;
+  /** 主循环忙时先不叫醒。 */
+  onlyWhenIdle: boolean;
+}
+
+/** 出厂值。缺任何一个键，面板与解析都会读到 undefined，所以这里必须齐。 */
+export const SETTINGS_DEFAULTS: RhythmSettings = {
+  quietMinutes: 15,
+  repeatMinutes: 25,
+  maxRounds: 0,
+  jitter: 0.2,
+  sleepWindow: '22:00-08:00',
+  restWindows: '',
+  dailyCap: 12,
+  willingnessEnabled: true,
+  willingnessMaxMinutes: 480,
+  willingnessHint: true,
+  skipChance: 0,
+  sleepHint: true,
+  bedtimeGraceMinutes: 20,
+  wakeHint: true,
+  wakeGapMinutes: 30,
+  wakeHintSeconds: 90,
+  speakTools: 'pet_say, pet_ask, console_send, clawbridge_send',
+  speakIgnore: '',
+  speakMatchAnywhere: false,
+  dryRun: false,
+  contextAware: true,
+  contextQuotes: true,
+  contextStaleMinutes: 120,
+  channelAliases: 'clawbridge=微信, qq=QQ',
+  verifySpeakReceipts: true,
+  awayDetection: true,
+  awayIdleMinutes: 10,
+  pauseWhenLocked: false,
+  awayHint: true,
+  awayIdleProbe: false,
+  dreamEnabled: true,
+  dreamChance: 0.3,
+  dreamAfterMinutes: 60,
+  dreamMaxPerNight: 1,
+  dreamDiary: 'partner/dreams.md',
+  knownChannelsOnly: false,
+  activityIgnore: '',
+  onlyWhenIdle: true,
+};
+
+const NOTE =
+  '本文件是「作息」自己的设置。改完保存即可，下一拍（最多 5 秒）生效，不需要重启。'
+  + '升级只补新键，不覆盖你改过的值；删掉整个文件会重新生成出厂值。';
+
+/** 文件位置：`<dataDir>/rhythm/settings.json`。 */
+export function settingsPath(dataDir: string): string {
+  return join(dataDir, 'rhythm', 'settings.json');
+}
+
+const NUMBER_KEYS = new Set<keyof RhythmSettings>([
+  'quietMinutes', 'repeatMinutes', 'maxRounds', 'jitter', 'dailyCap',
+  'willingnessMaxMinutes', 'skipChance', 'bedtimeGraceMinutes', 'wakeGapMinutes',
+  'wakeHintSeconds', 'contextStaleMinutes', 'awayIdleMinutes',
+  'dreamChance', 'dreamAfterMinutes', 'dreamMaxPerNight',
+]);
+const BOOLEAN_KEYS = new Set<keyof RhythmSettings>([
+  'willingnessEnabled', 'willingnessHint', 'sleepHint', 'wakeHint', 'speakMatchAnywhere',
+  'dryRun', 'contextAware', 'contextQuotes', 'verifySpeakReceipts', 'awayDetection',
+  'pauseWhenLocked', 'awayHint', 'awayIdleProbe', 'dreamEnabled', 'knownChannelsOnly', 'onlyWhenIdle',
+]);
+
+/** 文本键的上限：够写多个渠道别名，又不至于把整段提示词塞进来。 */
+const TEXT_LIMIT: Partial<Record<keyof RhythmSettings, number>> = {
+  sleepWindow: 32,
+  restWindows: 200,
+  speakTools: 400,
+  speakIgnore: 400,
+  channelAliases: 400,
+  dreamDiary: 200,
+  activityIgnore: 400,
+};
+
+function pickOne(key: keyof RhythmSettings, value: unknown): { ok: boolean; value?: unknown } {
+  if (NUMBER_KEYS.has(key)) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return { ok: false };
+    return { ok: true, value };
+  }
+  if (BOOLEAN_KEYS.has(key)) {
+    if (typeof value !== 'boolean') return { ok: false };
+    return { ok: true, value };
+  }
+  if (typeof value !== 'string') return { ok: false };
+  const limit = TEXT_LIMIT[key] ?? 200;
+  // 换行会把一行设置变成两行：正文与日志都按单行处理，这里先压平
+  return { ok: true, value: value.replace(/\s+/g, ' ').trim().slice(0, limit) };
+}
+
+/**
+ * 把外部对象收敛成一份可用的设置。
+ * 认不出的键直接丢掉（不写回文件），类型不对的键用缺省值并记一条问题。
+ */
+export function normalizeSettings(raw: unknown): { settings: RhythmSettings; problems: string[]; unknown: string[] } {
+  const bag = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const settings: RhythmSettings = { ...SETTINGS_DEFAULTS };
+  const problems: string[] = [];
+  const unknown: string[] = [];
+  for (const [name, value] of Object.entries(bag)) {
+    if (name === 'version' || name === '_note') continue;
+    if (!(name in SETTINGS_DEFAULTS)) {
+      unknown.push(name);
+      continue;
+    }
+    const key = name as keyof RhythmSettings;
+    const picked = pickOne(key, value);
+    if (!picked.ok) {
+      problems.push(`${name} must be a ${NUMBER_KEYS.has(key) ? 'number' : BOOLEAN_KEYS.has(key) ? 'boolean' : 'string'}`);
+      continue;
+    }
+    // @ts-expect-error 逐键写入，类型由上面的键分组保证
+    settings[key] = picked.value;
+  }
+  return { settings, problems, unknown };
+}
+
+export interface LoadedSettings {
+  settings: RhythmSettings;
+  problems: string[];
+  /** 这次运行从旧 `worlds.rhythm` 搬过来的键。 */
+  migrated: string[];
+  /** 文件是这次新建的。 */
+  created: boolean;
+}
+
+/**
+ * 读设置；文件缺失时新建，并把旧配置里的值搬过来。
+ * `legacy` 是部署 `config.json` 的 `worlds.rhythm` 那一段（可为空）。
+ */
+export function loadSettings(file: string, legacy: unknown = null): LoadedSettings {
+  const problems: string[] = [];
+  const migrated: string[] = [];
+  if (existsSync(file)) {
+    try {
+      const raw: unknown = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      const normalized = normalizeSettings(raw);
+      // 文件里缺的键（老版本没有、或者用户删了）：先用旧配置补，缺的再落出厂值。
+      // 补完写回一次，用户打开文件就能看见全部可改的项。
+      const legacyBag = legacyObject(legacy);
+      const bag = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
+      let missing = 0;
+      for (const key of Object.keys(SETTINGS_DEFAULTS) as (keyof RhythmSettings)[]) {
+        if (key in bag) continue;
+        missing += 1;
+        const fromLegacy = pickOne(key, legacyBag[key]);
+        if (!fromLegacy.ok) continue;
+        // @ts-expect-error 同上
+        normalized.settings[key] = fromLegacy.value;
+        migrated.push(key);
+      }
+      // 有键写错了就先不写回：让用户看见自己的原文，改好为止
+      if (missing > 0 && normalized.problems.length === 0) writeQuietly(file, normalized.settings, problems);
+      return { settings: normalized.settings, problems: [...problems, ...normalized.problems], migrated, created: false };
+    } catch (error) {
+      problems.push(`settings.json is not valid JSON: ${String(error)}`);
+      // 文件坏了：用一个干净的出厂值继续跑，但**不覆盖**用户文件，留给他自己修
+      const fallback = normalizeSettings(legacyObject(legacy)).settings;
+      return { settings: fallback, problems, migrated, created: false };
+    }
+  }
+
+  // 首次运行：默认值 + 旧配置里确实设过的键
+  const settings: RhythmSettings = { ...SETTINGS_DEFAULTS };
+  const legacyBag = legacyObject(legacy);
+  for (const key of Object.keys(SETTINGS_DEFAULTS) as (keyof RhythmSettings)[]) {
+    const picked = pickOne(key, legacyBag[key]);
+    if (!picked.ok) continue;
+    const fallback = SETTINGS_DEFAULTS[key];
+    // 只在「旧值确实和出厂值不同」时才算搬过，免得日志里列一整排缺省值
+    if (typeof fallback === typeof picked.value && fallback === picked.value) continue;
+    // @ts-expect-error 同上
+    settings[key] = picked.value;
+    migrated.push(key);
+  }
+  writeQuietly(file, settings, problems);
+  return { settings, problems, migrated, created: true };
+}
+
+/** 落盘（面板保存走这里）；返回问题列表，空 = 写成功。 */
+export function saveSettings(file: string, raw: unknown): { problems: string[]; settings: RhythmSettings } {
+  const { settings, problems } = normalizeSettings(raw);
+  if (problems.length) return { problems, settings };
+  writeQuietly(file, settings, problems);
+  return { problems, settings };
+}
+
+function legacyObject(legacy: unknown): Record<string, unknown> {
+  return typeof legacy === 'object' && legacy !== null && !Array.isArray(legacy) ? (legacy as Record<string, unknown>) : {};
+}
+
+function writeQuietly(file: string, settings: RhythmSettings, problems: string[]): void {
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeJsonAtomic(file, { version: 1, _note: NOTE, ...settings });
+  } catch (error) {
+    problems.push(`could not write settings.json: ${String(error)}`);
+  }
+}

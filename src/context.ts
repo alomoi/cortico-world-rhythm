@@ -15,6 +15,10 @@ export interface ThreadLine {
   /** epoch ms。 */
   at: number;
   text: string;
+  /** 写这条消息的事件类型（用它算渠道名）；缺省表示不知道来源。 */
+  type?: string;
+  /** 发信人 id（宿主给的 senderKey）；缺省表示渠道没提供。 */
+  senderKey?: string;
 }
 
 export interface Thread {
@@ -119,7 +123,7 @@ export function buildThread(
       if (!lastAnyPersonAt || at >= lastAnyPersonAt) lastAnyPersonAt = at;
       if (opts.isQuotable && !opts.isQuotable(event)) continue;
       const text = sanitizeQuote(event.text);
-      if (text && (!lastUser || at >= lastUser.at)) lastUser = { at, text };
+      if (text && (!lastUser || at >= lastUser.at)) lastUser = { at, text, type: event.type, senderKey: event.senderKey };
       continue;
     }
     if (!event.type.endsWith('.self')) continue;

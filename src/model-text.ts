@@ -36,6 +36,8 @@ export function modelLanguageOfConfigFile(file: string): ModelLanguage {
 export interface NudgeQuote {
   /** 当地时刻 HH:MM。 */
   at: string;
+  /** 这句话来自哪个渠道（可读名，如「微信」「对话窗口」）；缺省时不写。 */
+  channel?: string;
   text: string;
   /** 它说完之后有没有人接话（只对「它自己说的话」有意义）。 */
   answered?: boolean;
@@ -54,6 +56,8 @@ export interface NudgeLine {
   unanswered: boolean;
   /** 主人是否在电脑前：锁屏 / 长时间没输入（二者只出一个）。 */
   away?: { kind: 'locked' } | { kind: 'idle'; idleMinutes: number } | null;
+  /** 最近这条消息来自不该引用的渠道时，只说去哪个渠道看，不给内容。 */
+  channelHint?: string;
   /** 上下文可能丢失时才提供的引用（对方 / 自己）。 */
   quoteUser?: NudgeQuote | null;
   quoteSelf?: NudgeQuote | null;
@@ -62,19 +66,22 @@ export interface NudgeLine {
 /** 正文上限（字符数）；超了先丢引用。 */
 const MAX_BODY_CHARS = 320;
 
-/** 唯一的收尾句：每次都保留「说话 / 用工具 / 结束」三个选项。 */
-const CLOSING: Record<ModelLanguage, (user: string) => string> = {
-  zh: (user) => `想说话就用你平时的方式跟${user}说一句，想做事就用工具，不想就结束这一轮。`,
-  en: (user) => `If you want to say something, say it the way you usually do to ${user}; use your tools if you have something to do; otherwise end this turn.`,
+/**
+ * 唯一的收尾句：每次都保留「说话 / 用工具 / 结束」三个选项。
+ * 1.2.0 起不写称呼：接了几个渠道时，跟 Coo 说话的人各不相同，正文不假设只有一个固定的人。
+ */
+const CLOSING: Record<ModelLanguage, string> = {
+  zh: '想说话就用你平时的方式说一句，想做事就用工具，不想就结束这一轮。',
+  en: 'If you want to say something, say it the way you usually do; use your tools if you have something to do; otherwise end this turn.',
 };
 const OPENINGS: Record<ModelLanguage, (line: NudgeLine) => string> = {
-  zh: (line) => `[${line.at}] [作息] 安静了约 ${line.quietMinutes} 分钟，${line.user ?? 'ta'}没有跟你说话。`,
-  en: (line) => `[${line.at}] [rhythm] It has been quiet for about ${line.quietMinutes} minutes; ${line.user ?? 'the person'} is not talking to you.`,
+  zh: (line) => `[${line.at}] [作息] 安静了约 ${line.quietMinutes} 分钟，没有人跟你说话。`,
+  en: (line) => `[${line.at}] [rhythm] It has been quiet for about ${line.quietMinutes} minutes; nobody is talking to you.`,
 };
 
-const UNANSWERED_FACT: Record<ModelLanguage, (user: string) => string> = {
-  zh: (user) => `你前面说过一句，${user}还没接。`,
-  en: () => 'You spoke up earlier and nobody has answered yet.',
+const UNANSWERED_FACT: Record<ModelLanguage, string> = {
+  zh: '你前面说过一句，还没人接。',
+  en: 'You spoke up earlier and nobody has answered yet.',
 };
 
 /** 主人在不在电脑前的一句话事实。锁屏与空闲互斥（调用方先判），两边共用同一套措辞。 */
@@ -98,26 +105,34 @@ export function awaySentence(
  * `round` 驱动收尾句轮换（防复读）；引用存在时给两行，总长超限就先丢引用。
  */
 export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
-  const user = line.user ?? (language === 'zh' ? 'ta' : 'the person');
+  const user = language === 'zh' ? 'ta' : 'the person';
   const optional: string[] = [];
   const quotes: string[] = [];
+  // 不可信的渠道只给一句「哪个渠道上有新消息」，正文里不带原话
+  if (line.channelHint) {
+    optional.push(language === 'zh'
+      ? `${line.channelHint}上有新的消息。`
+      : `There is a new message on ${line.channelHint}.`);
+  }
+  const where = (quote: NudgeQuote): string =>
+    quote.channel ? (language === 'zh' ? `${quote.at}，${quote.channel}` : `${quote.at}, ${quote.channel}`) : quote.at;
   // 锁屏与空闲互斥：锁屏只说锁屏，没锁才说空闲
   if (line.away) optional.push(awaySentence(language, line.away, user));
   if (line.quoteUser) {
     quotes.push(language === 'zh'
-      ? `${user}最后一句（${line.quoteUser.at}）：「${line.quoteUser.text}」`
-      : `The last thing ${user} said (${line.quoteUser.at}): "${line.quoteUser.text}"`);
+      ? `最后一条消息（${where(line.quoteUser)}）：「${line.quoteUser.text}」`
+      : `The last message (${where(line.quoteUser)}): "${line.quoteUser.text}"`);
   }
   if (line.quoteSelf) {
     quotes.push(language === 'zh'
-      ? `你上次说（${line.quoteSelf.at}）：「${line.quoteSelf.text}」${line.quoteSelf.answered ? '。' : '，还没人接话。'}`
-      : `You last said (${line.quoteSelf.at}): "${line.quoteSelf.text}"${line.quoteSelf.answered ? '.' : ', and nobody has replied.'}`);
+      ? `你上次说（${where(line.quoteSelf)}）：「${line.quoteSelf.text}」${line.quoteSelf.answered ? '。' : '，还没人接话。'}`
+      : `You last said (${where(line.quoteSelf)}): "${line.quoteSelf.text}"${line.quoteSelf.answered ? '.' : ', and nobody has replied.'}`);
   }
   // 事实之间是 AND：away 不会挤掉它；只有 quoteSelf 已经写明「还没人接话」时才省略这一行
   if (line.unansweredText) optional.push(line.unansweredText);
-  else if (line.unanswered && !line.quoteSelf) optional.push(UNANSWERED_FACT[language](user));
+  else if (line.unanswered && !line.quoteSelf) optional.push(UNANSWERED_FACT[language]);
 
-  const closing = CLOSING[language](user);
+  const closing = CLOSING[language];
   optional.push(...quotes);
   const build = (extra: readonly string[]): string => [OPENINGS[language](line), ...extra, closing].join('\n');
 

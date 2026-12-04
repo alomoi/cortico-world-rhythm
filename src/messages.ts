@@ -15,6 +15,10 @@ export type MessageLanguage = 'zh' | 'en';
 
 export type HintKind = 'bedtime' | 'sleep' | 'wake' | 'woken' | 'dream';
 
+/** 文案文件里的几种提示（顺序即面板上的展示顺序）。 */
+export const HINT_KINDS: readonly HintKind[] = ['bedtime', 'sleep', 'wake', 'woken', 'dream'];
+
+
 export interface RhythmMessages {
   version: 1;
   /** 给用户看的说明：升级只补缺失键，不覆盖已有内容；删掉文件会重建。 */
@@ -31,28 +35,28 @@ export const DEFAULT_MESSAGES: RhythmMessages = {
     bedtime: '[{at}] [作息] 你的眼皮越来越重，该准备睡觉了。\n想说话就用你平时的方式道个晚安，想做事就用工具，不想就结束这一轮。',
     sleep: '[{at}] [作息] 一阵强烈的睡意袭来，你睡着了。\n用一个能让你躺下的动作（比如睡眠）躺好，做完就结束这一轮。',
     wake: '[{at}] [作息] 你伸了个懒腰，在睡眠中醒来，新的一天开始了。\n想说话就用你平时的方式打个招呼；不想说话，就用一个能让你站起来的动作（比如站立）起身。\n不管选哪种，做完就结束这一轮。',
-    woken: '[{at}] [作息] 你刚才在睡觉，{user}（{by}）把你吵醒了（今夜第 {count} 次）。要不要带点起床气，你自己决定；不想理就结束这一轮。',
+    woken: '[{at}] [作息] 你刚才在睡觉，{by}把你吵醒了（今夜第 {count} 次）。要不要带点起床气，你自己决定；不想理就结束这一轮。',
     dream: '[{at}] [作息] 你在熟睡中做了一个梦。梦境期间不要对外沟通、不要调用任何发送消息的工具、不要联系任何人；写日记文件不算对外沟通。\n生成一个【{type}】主题的梦境片段：包含场景、事件、角色（{user}、其他人或事物均可），不要笼统写「做了一个某某的梦」。\n【必做】只把下面两条分隔线之间的内容追加写入 {diary}（不存在就新建；只追加、不覆盖整篇；分隔线本身不要写）：\n=====模板开始=====\n## {date} · {type}梦\n一两行梦境内容；记不清细节就写当时的感受，不能为空。\n最后单独写一句当下的心情。\n=====模板结束=====\n写入完成后，保持睡姿继续睡，然后结束这一轮。',
     dreamTypes: ['天马行空的', '快乐的', '舒心的', '关于{user}的', '有点伤感的', '荒诞的', '冒险的', '怀旧的', '关于食物的', '紧张的', '安静的'],
     willing: [
-      '上次你主动搭话，{user}没有回复。',
-      '你连续两次主动搭话，{user}都没有回复，你有点担心{user}。',
-      '你连续三次主动搭话，{user}都没有回复，你有点寂寞。',
-      '你连续好多次主动搭话，{user}都没有回复，你有些失落。',
+      '上次你主动搭话，还没有人回复。',
+      '你连续两次主动搭话都没人回复，你有点担心。',
+      '你连续三次主动搭话都没人回复，你有点寂寞。',
+      '你连续好多次主动搭话都没人回复，你有些失落。',
     ],
   },
   en: {
     bedtime: '[{at}] [rhythm] Your eyelids are getting heavy; it is time to get ready for bed.\nSay goodnight in your usual way if you want to talk, do something with your tools, or just end this turn.',
     sleep: '[{at}] [rhythm] A wave of sleepiness washes over you; you fall asleep.\nLie down with an action that lets you sleep, then end this turn.',
     wake: '[{at}] [rhythm] You stretch and wake up from sleep; a new day begins.\nIf you want to talk, say hello in your usual way; if not, get up with an action that lets you stand.\nEither way, end this turn when you are done.',
-    woken: '[{at}] [rhythm] You were asleep and {user} ({by}) woke you up (wake-up #{count} tonight). Being a little grumpy about it is up to you; ignore it and end the turn if you would rather not.',
+    woken: '[{at}] [rhythm] You were asleep and {by} woke you up (wake-up #{count} tonight). Being a little grumpy about it is up to you; ignore it and end the turn if you would rather not.',
     dream: '[{at}] [rhythm] You are fast asleep and having a dream. During the dream, do not talk to anyone, do not call any messaging tool, and do not contact anyone; writing the diary file does not count as talking.\nGenerate a {type}-themed dream fragment: include a scene, events and characters ({user}, other people or things are fine); do not just write "I had a dream".\n[MUST] Append only the content between the two separator lines below to {diary} (create it if missing; append only, never rewrite; do not write the separator lines themselves):\n=====TEMPLATE START=====\n## {date} · {type}\nOne or two lines about the dream; if the details are fuzzy, write how it felt. It cannot be empty.\nEnd with one separate line about how you feel right now.\n=====TEMPLATE END=====\nAfter writing, stay in your sleeping posture and keep sleeping, then end this turn.',
     dreamTypes: ['wild', 'happy', 'cozy', 'about {user}', 'a little sad', 'absurd', 'adventurous', 'nostalgic', 'about food', 'tense', 'quiet'],
     willing: [
-      'You reached out last time and {user} did not reply.',
-      'You reached out twice in a row and {user} did not reply; you are a little worried about {user}.',
-      'You reached out three times in a row and {user} did not reply; you feel a little lonely.',
-      'You have reached out many times and {user} did not reply; you feel a bit down.',
+      'You reached out last time and nobody replied.',
+      'You reached out twice in a row and nobody replied; you are a little worried.',
+      'You reached out three times in a row and nobody replied; you feel a little lonely.',
+      'You have reached out many times and nobody replied; you feel a bit down.',
     ],
   },
 };
@@ -80,10 +84,42 @@ const LEGACY_DEFAULTS: Record<MessageLanguage, Partial<Record<HintKind, readonly
   },
 };
 
+/** 旧版「你被吵醒了」文案（带 {user} 称呼）；一字未改就跟着换成新默认。 */
+const LEGACY_WOKEN: Record<MessageLanguage, readonly string[]> = {
+  zh: ['[{at}] [作息] 你刚才在睡觉，{user}（{by}）把你吵醒了（今夜第 {count} 次）。要不要带点起床气，你自己决定；不想理就结束这一轮。'],
+  en: ['[{at}] [rhythm] You were asleep and {user} ({by}) woke you up (wake-up #{count} tonight). Being a little grumpy about it is up to you; ignore it and end the turn if you would rather not.'],
+};
+
+/** 旧版「搭话意愿」四行（带 {user}）；一字未改就跟着换成不带称呼的新版。 */
+const LEGACY_WILLING: Record<MessageLanguage, readonly (readonly string[])[]> = {
+  zh: [[
+    '上次你主动搭话，{user}没有回复。',
+    '你连续两次主动搭话，{user}都没有回复，你有点担心{user}。',
+    '你连续三次主动搭话，{user}都没有回复，你有点寂寞。',
+    '你连续好多次主动搭话，{user}都没有回复，你有些失落。',
+  ]],
+  en: [[
+    'You reached out last time and {user} did not reply.',
+    'You reached out twice in a row and {user} did not reply; you are a little worried about {user}.',
+    'You reached out three times in a row and {user} did not reply; you feel a little lonely.',
+    'You have reached out many times and {user} did not reply; you feel a bit down.',
+  ]],
+};
+
+/** 这份「搭话意愿」列表是不是旧版出厂默认（逐条一字不差）。 */
+function isLegacyWilling(language: MessageLanguage, value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  return LEGACY_WILLING[language].some(
+    (legacy) => legacy.length === value.length && legacy.every((line, index) => value[index] === line),
+  );
+}
+
 /** 这份文案是不是旧版本的出厂默认（一字未改）。 */
 function isLegacyDefault(language: MessageLanguage, kind: HintKind, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  if ((LEGACY_WOKEN[language] as readonly string[]).includes(value)) return true;
   const list = LEGACY_DEFAULTS[language][kind];
-  if (!list || typeof value !== 'string') return false;
+  if (!list) return false;
   return list.includes(value);
 }
 
@@ -156,11 +192,16 @@ export function loadMessages(file: string): { messages: RhythmMessages; problems
           if (!(key in target)) { target[key] = value; changed = true; }
         }
         // 一字没改的旧出厂默认：跟着换成新默认（改过的保持原样）
-        for (const kind of ['bedtime', 'sleep', 'wake', 'woken', 'dream'] as const) {
+        for (const kind of HINT_KINDS) {
           if (isLegacyDefault(language, kind, target[kind])) {
             target[kind] = DEFAULT_MESSAGES[language][kind];
             changed = true;
           }
+        }
+        // 「搭话意愿」是一组行，同样只换一字未改的旧出厂列表
+        if (isLegacyWilling(language, target.willing)) {
+          target.willing = DEFAULT_MESSAGES[language].willing;
+          changed = true;
         }
       }
       if (changed) {
