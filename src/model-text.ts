@@ -153,9 +153,11 @@ export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
     // 自己那句只在渠道和上一条不同时才重复点名，免得两行都写同一个渠道
     const sameChannel = !!line.exchange?.channel && line.exchange.channel === line.quoteSelf.channel;
     const selfWhere = line.quoteSelf.channel && !sameChannel ? where(line.quoteSelf) : line.quoteSelf.at;
+    // 原话自带句号时别再补一个，免得出现「…」。这种双标点
+    const tail = /[。！？!?]$/.test(line.quoteSelf.text) ? '' : language === 'zh' ? '。' : '.';
     quotes.push(language === 'zh'
-      ? `你说（${selfWhere}）：「${line.quoteSelf.text}」${line.quoteSelf.answered ? '。' : '，还没人接话。'}`
-      : `You said (${selfWhere}): "${line.quoteSelf.text}"${line.quoteSelf.answered ? '.' : ', and nobody has replied.'}`);
+      ? `你说（${selfWhere}）：「${line.quoteSelf.text}」${line.quoteSelf.answered ? tail : '，还没人接话。'}`
+      : `You said (${selfWhere}): "${line.quoteSelf.text}"${line.quoteSelf.answered ? tail : ', and nobody has replied.'}`);
   }
   // 事实之间是 AND：away 不会挤掉它；只有 quoteSelf 已经写明「还没人接话」时才省略这一行
   if (line.unansweredText) optional.push(line.unansweredText);
