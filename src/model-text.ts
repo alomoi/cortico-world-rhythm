@@ -154,7 +154,7 @@ export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
     const sameChannel = !!line.exchange?.channel && line.exchange.channel === line.quoteSelf.channel;
     const selfWhere = line.quoteSelf.channel && !sameChannel ? where(line.quoteSelf) : line.quoteSelf.at;
     // 原话自带句号时别再补一个，免得出现「…」。这种双标点
-    const tail = /[。！？!?]$/.test(line.quoteSelf.text) ? '' : language === 'zh' ? '。' : '.';
+    const tail = /[。！？!?…]$/.test(line.quoteSelf.text) ? '' : language === 'zh' ? '。' : '.';
     quotes.push(language === 'zh'
       ? `你说（${selfWhere}）：「${line.quoteSelf.text}」${line.quoteSelf.answered ? tail : '，还没人接话。'}`
       : `You said (${selfWhere}): "${line.quoteSelf.text}"${line.quoteSelf.answered ? tail : ', and nobody has replied.'}`);
