@@ -364,7 +364,7 @@ async function mountState(ctx) {
           ? S.statePresenceLine(presence.state, presence.locked, presence.idleSeconds)
           : S.statePresenceNone,
       },
-      { k: S.stateChannels, v: (status.speak?.channels ?? []).join(', ') || S.stateChannelsNone },
+      { k: S.stateChannels, v: (status.speak?.labels ?? status.speak?.channels ?? []).join(', ') || S.stateChannelsNone },
     ];
 
     root.replaceChildren();

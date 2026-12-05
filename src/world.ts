@@ -1946,11 +1946,18 @@ export class RhythmWorld implements World {
         dreams: this.state.sleep.dreams.length,
       },
       today: { nudges: this.state.nudgesToday, cap: limits.dailyCap },
-      speak: { channels: [...this.channelPrefixes].sort(), unanswered: this.state.unanswered },
+      speak: {
+        channels: [...this.channelPrefixes].sort(),
+        labels: [...this.channelPrefixes].sort().map((channel) => this.channelLabelFor(channel)),
+        unanswered: this.state.unanswered,
+      },
       willingness: {
         unanswered: this.state.unanswered,
         factor: this.willingnessFactor(limits),
-        nextNudgeInMinutes: limits.maxRounds > 0 && this.rounds >= limits.maxRounds ? null : this.minutesUntilDue(limits),
+        // 窗口里不叫醒：这时候报「还有几分钟」会让人以为马上要开口。
+        nextNudgeInMinutes: windowNow || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
+          ? null
+          : this.minutesUntilDue(limits),
       },
       presence: this.presenceCache ? {
         state: this.presenceState(this.presenceCache.presence),
@@ -1959,7 +1966,7 @@ export class RhythmWorld implements World {
       } : null,
       plan: {
         capped: limits.maxRounds > 0 && this.rounds >= limits.maxRounds,
-        nextNudgeAt: limits.maxRounds > 0 && this.rounds >= limits.maxRounds
+        nextNudgeAt: windowNow || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
           ? null
           : (() => { const due = this.dueAt(limits); return due === null ? null : new Date(due).toISOString(); })(),
         inWindow: windowNow?.kind ?? null,

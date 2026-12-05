@@ -13,6 +13,9 @@
 - 文案页不画编辑器，只写「怎么改、文件在哪、有哪些占位符」，外加一个「把缺的键补回来」——文案继续在 `messages.json` 里改，那是你的文件。
 - 市场标签按官方 `TAGS.md` 规范：`keywords` 只留 `companion`，`cortico.tags` 为 `companion` + `internal-state`（作息确实会保留并注入它自己的睡眠、做梦与搭话意愿状态）。
 - 修复：最近一条人侧消息的时刻正好等于「最后一次有人说话」时，渠道提示会丢（`latestPersonActivity` 把 `type` 清空了）。
+- 修复：睡着的时段里 `status.json` 的 `plan.nextNudgeAt` 还报一个已经过去的时刻（看着像马上要开口），现在窗口内返回 `null`。
+- 修复：状态页「说得到话的渠道」显示的是 raw id（`desktop-pet`），现在翻成「对话窗口」。
+- 自测加了一组「八个页面各画一遍」的用例（假 DOM），断言画出来的字里没有 `undefined` / `NaN`，共 456 条。
 
 ## 1.1.3
 

@@ -1046,6 +1046,7 @@ console.log('bedtime grace: a good-night in the grace period is not a wake-up:')
   check('the sleep hint still lands on schedule', h.hints.length === 2 && h.hints[1].spec.meta.kind === 'sleep');
   check('the status names the phase', statusOf(h).sleep.phase === 'asleep');
   check('the status records when it fell asleep', Boolean(statusOf(h).sleep.asleepAt));
+  check('no nudge is announced while it sleeps', statusOf(h).plan.nextNudgeAt === null && statusOf(h).willingness.nextNudgeInMinutes === null);
 
   advance(30); // 22:35 睡着以后又来消息（距离上一句已经安静 30 分钟）
   addEvent(h, 'clawbridge.message', { at: Date.parse('2026-11-02T22:35:00+08:00') });
@@ -2563,6 +2564,147 @@ console.log('panel: the browser bundle covers every page:');
   check('every page can mount', ids.every((id) => typeof pages[id]?.mount === 'function'));
   const en = rhythmPanels('en').map((page) => page.title);
   check('the titles follow the language', en.every((title) => !/[一-鿿]/.test(title)), en.join(' / '));
+}
+
+console.log('panel: every page paints from real server data:');
+{
+  const bundle = await import(new URL('../src/webui/client.js', import.meta.url).href);
+  const pages = bundle.default?.panels ?? {};
+
+  // 一个够用的假 DOM：面板只用 append / replaceChildren / remove / style / textContent。
+  const makeElement = (tag = 'div', text = '') => {
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      className: '',
+      style: {},
+      children: [],
+      textContent: text,
+      value: '',
+      append(...items) {
+        for (const item of items) {
+          if (item === null || item === undefined) continue;
+          node.children.push(typeof item === 'string' ? { textContent: item, children: [] } : item);
+        }
+      },
+      replaceChildren(...items) { node.children = []; node.append(...items); },
+      remove() {},
+      querySelectorAll() { return []; },
+      addEventListener() {},
+      setAttribute() {},
+      focus() {},
+    };
+    return node;
+  };
+  const textOf = (node) => {
+    if (node === null || node === undefined) return '';
+    if (typeof node === 'string') return node;
+    let out = typeof node.textContent === 'string' ? node.textContent : '';
+    // 输入框里的当前值也算「看得见的字」。
+    if (typeof node.value === 'string' && node.value) out += `\n${node.value}`;
+    for (const child of node.children ?? []) out += `\n${textOf(child)}`;
+    return out;
+  };
+  const makeUi = () => ({
+    h: (tag, cls, text) => { const node = makeElement(tag, text ?? ''); if (cls) node.className = cls; return node; },
+    esc: (text) => String(text ?? ''),
+    msgline: (text) => makeElement('div', String(text ?? '')),
+    button: (label, opts) => { const node = makeElement('button', String(label ?? '')); node.onClick = opts?.onClick; return node; },
+    rowbar: () => makeElement('div'),
+    sheet: ({ title, en, desc } = {}) => {
+      const root = makeElement('section');
+      const body = makeElement('div');
+      const note = makeElement('div');
+      root.append(body);
+      return { el: root, body, note, desc: makeElement('div', String(desc ?? en ?? title ?? '')) };
+    },
+    input: ({ value, type } = {}) => { const node = makeElement('input'); node.value = value ?? ''; node.type = type ?? 'text'; return node; },
+    disable: () => ({ dispose() {} }),
+    field: (label, control) => { const node = makeElement('label', String(label ?? '')); node.append(control); return node; },
+    copyButton: (text) => makeElement('button', typeof text === 'function' ? text() : String(text ?? '')),
+    confirm: async () => true,
+    placeholder: (text) => makeElement('div', String(text ?? '')),
+    pill: (text) => makeElement('span', String(text ?? '')),
+    kv: (rows) => {
+      const node = makeElement('dl');
+      for (const row of rows ?? []) node.append(makeElement('dt', String(row.k)), makeElement('dd', String(row.v)));
+      return node;
+    },
+    checkbox: (label, opts = {}) => {
+      const input = makeElement('input');
+      const node = makeElement('label', String(label ?? ''));
+      node.append(input);
+      const box = { el: node, input, checked: opts.checked === true, setChecked(next) { box.checked = next; } };
+      return box;
+    },
+  });
+
+  const h = harness({ contextStaleMinutes: 1 });
+  boot(h);
+  const panelIds = Object.keys(pages).sort();
+
+  for (const id of panelIds) {
+    const root = makeElement('div');
+    const ctx = {
+      pageId: 'world:rhythm',
+      panelId: id,
+      language: 'zh',
+      root,
+      signal: new AbortController().signal,
+      invoke: (method, args) => h.world.webUi('zh').invoke(id, method, args ?? []),
+      invokeBinary: async () => new Uint8Array(),
+      pickPath: async () => null,
+      setConfig: async () => {},
+      stream: async () => ({ dispose() {} }),
+      interval: () => ({ dispose() {} }),
+      timeout: () => ({ dispose() {} }),
+      frame: (fn) => fn(),
+      own: () => {},
+      memo: () => null,
+      guardLeave: () => {},
+      scope: () => {},
+      mountSlot: () => ({ dispose() {} }),
+      refresh: () => {},
+      ui: makeUi(),
+    };
+    let painted = '';
+    let failure = '';
+    try {
+      await pages[id].mount(ctx);
+      painted = textOf(root);
+    } catch (error) {
+      failure = String(error?.message ?? error);
+    }
+    check(`${id}: paints without a real browser`, failure === '', failure);
+    check(`${id}: shows real words, not placeholders`, painted.trim().length > 20 && !painted.includes('undefined') && !painted.includes('NaN'), painted.slice(0, 60).replace(/\n/g, ' '));
+  }
+
+  const channelsPage = (() => {
+    const root = makeElement('div');
+    const ctx = {
+      pageId: 'world:rhythm', panelId: 'channels', language: 'zh', root,
+      signal: new AbortController().signal,
+      invoke: (method, args) => h.world.webUi('zh').invoke('channels', method, args ?? []),
+      interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+      ui: makeUi(),
+    };
+    return pages.channels.mount(ctx).then(() => textOf(root));
+  })();
+  const channelsText = await channelsPage;
+  check('channels: the seed rows show up with their labels', channelsText.includes('微信') && channelsText.includes('QQ'), channelsText.slice(0, 80).replace(/\n/g, ' '));
+  check('channels: the trust rules are spelled out', /对话窗口/.test(channelsText) && /id/.test(channelsText));
+
+  h.world.channelPrefixes.add('clawbridge');
+  h.world.channelPrefixes.add('desktop-pet');
+  const stateRoot = makeElement('div');
+  await pages.state.mount({
+    pageId: 'world:rhythm', panelId: 'state', language: 'zh', root: stateRoot,
+    signal: new AbortController().signal,
+    invoke: (method, args) => h.world.webUi('zh').invoke('state', method, args ?? []),
+    interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+    ui: makeUi(),
+  });
+  const stateText = textOf(stateRoot);
+  check('state: the readable channel name is used, not the raw id', stateText.includes('对话窗口') && stateText.includes('微信') && !stateText.includes('desktop-pet') && !stateText.includes('clawbridge'), stateText.slice(0, 140).replace(/\n/g, ' '));
 }
 
 Date.now = realNow;
