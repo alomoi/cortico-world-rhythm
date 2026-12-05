@@ -1807,12 +1807,12 @@ export class RhythmWorld implements World {
           const channel = this.channelLabel(target.type ?? '');
           const quotable = this.canQuote({ type: target.type ?? '', senderKey: target.senderKey, meta: target.meta });
           const registered = isRegisteredChannel(channelOf(target.type ?? ''), this.channelsTable);
+          const kind = conversationKindOf({ meta: target.meta } as EventEnvelope) ?? undefined;
           if (quotable) {
-            const kind = conversationKindOf({ meta: target.meta } as EventEnvelope);
-            exchange = { at, channel, text: target.text, kind: kind ?? undefined };
+            exchange = { at, channel, text: target.text, kind };
           } else if (registered) {
             // 渠道登记过、只是发信人不熟：只说「什么时候、在哪个渠道」
-            exchangeBare = { at, channel };
+            exchangeBare = { at, channel, kind };
           }
         }
         // 自己那句只在「它确实回过这一条」时才跟上，免得把旧话题拼到新消息后面
@@ -1841,6 +1841,7 @@ export class RhythmWorld implements World {
     // 渠道表里登记过、但发信人不放心的渠道：内容不进正文，只提示去哪个渠道看。
     // 没登记过的渠道一律不提（也不说「没有人跟你说话」，因为消息确实来了）。
     let channelHint: string | undefined;
+    let hintKind: 'private' | 'group' | undefined;
     let quietOnly = false;
     if (newest?.type) {
       const channel = channelOf(newest.type);
@@ -1848,6 +1849,7 @@ export class RhythmWorld implements World {
       const ignored = IGNORED_CHANNELS.includes(channel);
       if (limits.contextAware && registered && !ignored && !newestQuotable) {
         channelHint = this.channelLabel(newest.type);
+        hintKind = conversationKindOf({ meta: newest.meta } as EventEnvelope) ?? undefined;
       }
       quietOnly = !registered && !ignored;
     }
@@ -1872,6 +1874,7 @@ export class RhythmWorld implements World {
       unanswered,
       unansweredText,
       channelHint,
+      hintKind,
       quietOnly,
       away,
       exchange,

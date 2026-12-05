@@ -1298,7 +1298,7 @@ console.log('quotes only when context may be stale:');
   const text = String(h.pushes[0].spec.render());
   check('a quote appears after a long quiet stretch', text.includes('最后一次对话'), text);
   check('the quote keeps the words but strips markers', text.includes('今天好累') && !text.includes('【害羞】') && !text.includes('<wink>'), text);
-  check('its own line is quoted too', text.includes('你说（') && text.includes('我先去忙了'), text);
+  check('its own line is quoted too', text.includes('] 你说') && text.includes('我先去忙了'), text);
   await h.world.stop();
 }
 
@@ -1345,7 +1345,7 @@ console.log('a poke is not a message and never gets quoted:');
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
   check('the poke is not quoted as the last message', !text.includes('最后一次对话'), text);
-  check('and it does not bring a channel line either', !text.includes('上有新的消息'), text);
+  check('and it does not bring a channel line either', !text.includes('最后一次对话在'), text);
   await h.world.stop();
 }
 
@@ -1419,7 +1419,7 @@ console.log('the prompt carries no configurable name:');
   advance(10);
   h.world.tick();
   const text = String(h.pushes[1].spec.render());
-  check('the stream capture is used for the quote', text.includes('你说（') && text.includes('晚上见'), text);
+  check('the stream capture is used for the quote', text.includes('] 你说') && text.includes('晚上见'), text);
   check('the self quote carries the channel it went out on', /你说（[^）]*微信）/.test(text), text);
   await h.world.stop();
 }
@@ -2201,7 +2201,7 @@ console.log('channel table: the seed file, the alias, and the silence by default
   const text = String(h.pushes.at(-1).spec.render());
   check('the bridge name comes from the table', text.includes('微信'), text);
   check('but its words are not quoted before anyone is trusted', !text.includes('在忙吗'), text);
-  check('the body only says where the message is', text.includes('微信上有新的消息。'), text);
+  check('the body only says where the message is', text.includes('最后一次对话在微信'), text);
   await h.world.stop();
 
   // 把主人的账号 id 填进渠道表之后，同一句话就可以引用了
@@ -2254,7 +2254,7 @@ console.log('channel table: the official QQ plugin calls itself qq-official:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('a stranger on QQ is named, not quoted', text.includes('QQ上有新的消息。') && !text.includes('西瓜'), text);
+  check('a stranger on QQ is named, not quoted', text.includes('最后一次对话在QQ') && !text.includes('西瓜'), text);
   await h.world.stop();
 }
 
@@ -2273,7 +2273,7 @@ console.log('channel table: an unknown channel only gets a hint:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('the channel is named, the text is not', text.includes('QQ上有新的消息。'), text);
+  check('the channel is named, the text is not', text.includes('最后一次对话在QQ'), text);
   check('the stranger text never reaches the body', !text.includes('陌生人发来的链接'), text);
   await h.world.stop();
 }
@@ -2296,7 +2296,7 @@ console.log('channel table: a whitelisted sender is quoted with its channel:');
   const text = String(h.pushes.at(-1).spec.render());
   check('the whitelisted sender is quoted', text.includes('今晚早点睡'), text);
   check('the quote carries the channel', /最后一次对话（[^）]*QQ[^）]*）/.test(text), text);
-  check('no channel hint when the text itself is quoted', !text.includes('上有新的消息'), text);
+  check('no channel hint when the text itself is quoted', !text.includes('最后一次对话在'), text);
   await h.world.stop();
 }
 
@@ -2317,7 +2317,7 @@ console.log('channel table: a sender outside the whitelist is not quoted:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('the other sender is not quoted', !text.includes('我是陌生人'), text);
-  check('it downgrades to the channel hint', text.includes('QQ上有新的消息。'), text);
+  check('it downgrades to the channel hint', text.includes('最后一次对话在QQ'), text);
   await h.world.stop();
 }
 
@@ -2337,7 +2337,7 @@ console.log('channel table: the chat window is always trusted, console never:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('console text is never quoted', !text.includes('控制台里说的话'), text);
-  check('console gets no channel hint either', !text.includes('上有新的消息'), text);
+  check('console gets no channel hint either', !text.includes('最后一次对话在'), text);
 
   h.events.push({
     cursor: h.events.length + 1, type: 'desktop-pet.message', ts: new Date(clock).toISOString(),
@@ -2368,7 +2368,7 @@ console.log('channel table: a channel row keeps the user alias:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('the alias is used in the hint', text.includes('企鹅上有新的消息。'), text);
+  check('the alias is used in the hint', text.includes('最后一次对话在企鹅'), text);
   await h.world.stop();
 }
 
@@ -2387,7 +2387,7 @@ console.log('channel table: a channel it never heard of stays silent:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('a channel nobody listed is not named', !text.includes('上有新的消息') && !text.includes('bilibili'), text);
+  check('a channel nobody listed is not named', !text.includes('最后一次对话在') && !text.includes('bilibili'), text);
   check('and its words are not quoted', !text.includes('陌生人发来的弹幕'), text);
   check('the opening only reports quiet', text.includes('安静了约') && !text.includes('没有人跟你说话'), text);
 
@@ -2405,7 +2405,7 @@ console.log('channel table: a channel it never heard of stays silent:');
   advance(15);
   listed.world.tick();
   const text2 = String(listed.pushes.at(-1).spec.render());
-  check('once the channel is listed its name shows up', text2.includes('B站上有新的消息。'), text2);
+  check('once the channel is listed its name shows up', text2.includes('最后一次对话在B站'), text2);
   await listed.world.stop();
 }
 
@@ -2428,7 +2428,7 @@ console.log('channel table: a broken file loses the user rows:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('a whitelisted sender is not quoted while the file is broken', !text.includes('白名单里的人说的话'), text);
-  check('a channel the broken file lost is not named at all', !text.includes('上有新的消息'), text);
+  check('a channel the broken file lost is not named at all', !text.includes('最后一次对话在'), text);
   check('and the opening does not claim nobody is talking', !text.includes('没有人跟你说话'), text);
   await h.world.stop();
   check('the broken file is left alone for the user to fix', readFileSync(file, 'utf8') === '{ not json');
@@ -2555,7 +2555,7 @@ console.log('the newest message decides, not the newest quotable one:');
   advance(2);
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
-  check('the fresh wechat message is announced by name', text.includes('微信上有新的消息'), text);
+  check('the fresh wechat message is announced by name', text.includes('最后一次对话在微信'), text);
   check('and the opening stops claiming nobody talks', !text.includes('没有人跟你说话'), text);
   check('and the older chat line is not passed off as the latest', !text.includes('气泡里的一句话'), text);
   await h.world.stop();
@@ -2578,7 +2578,7 @@ console.log('a reply on a channel it will not quote still counts as an answer:')
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
   check('nobody-answered is not claimed', !text.includes('还没人接') && !text.includes('没有回复'), text);
-  check('the channel is still named', text.includes('微信上有新的消息'), text);
+  check('the channel is still named', text.includes('最后一次对话在微信'), text);
   await h.world.stop();
 }
 
@@ -2666,7 +2666,7 @@ console.log('panel: the channel table can be edited from its page:');
   advance(6);
   h.world.tick();
   const strangerBody = String(h.pushes.at(-1)?.spec.render());
-  check('a message from a stranger only brings the channel name', /企鹅上有新的消息/.test(strangerBody) && !/陌生人的话/.test(strangerBody), strangerBody.slice(0, 160));
+  check('a message from a stranger only brings the channel name', /最后一次对话在企鹅/.test(strangerBody) && !/陌生人的话/.test(strangerBody), strangerBody.slice(0, 160));
   advance(30);
   h.events.push({
     cursor: h.events.length + 1, type: 'qq-official.message', ts: iso(clock), source: 'qq', origin: 'external',
@@ -2675,7 +2675,7 @@ console.log('panel: the channel table can be edited from its page:');
   advance(30);
   h.world.tick();
   const closeBody = String(h.pushes.at(-1)?.spec.render());
-  check('a message from a listed sender is quoted under the alias', /最后一次对话（企鹅，[^）]*\d\d:\d\d）：「熟人的话」/.test(closeBody), closeBody.slice(0, 200));
+  check('a message from a listed sender is quoted under the alias', /最后一次对话（企鹅[^）]*）：「熟人的话」/.test(closeBody), closeBody.slice(0, 200));
   const dup = await ui.invoke('channels', 'channels.save', [[{ channel: 'qq-official', alias: '微信', senders: [] }, { channel: 'clawbridge', alias: '微信', senders: [] }]]);
   check('the same alias twice is refused', dup.ok === false && dup.problems.length > 0, JSON.stringify(dup));
   check('and the good rows stay in the file', channelsOf(h).channels.length === 2, String(channelsOf(h).channels.length));
@@ -2881,7 +2881,7 @@ console.log('quote: the last exchange keeps who, where and when:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('the exchange names the channel, the kind and the time', /最后一次对话（微信，私聊，09:\d\d）/.test(text), text);
+  check('the exchange names the channel and the kind', /最后一次对话（微信私聊）：「/.test(text), text);
   check('the sender stays with the words', text.includes('主人: 今晚吃什么'), text);
   await h.world.stop();
 }
@@ -2900,7 +2900,7 @@ console.log('quote: a registered channel with an unknown sender only gives the t
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('the fresh message is named by channel instead', text.includes('QQ上有新的消息') && !text.includes('最后一次对话是'), text);
+  check('the fresh message is named by channel instead', text.includes('最后一次对话在QQ') && !text.includes('最后一次对话是'), text);
   check('and the stranger words stay out', !text.includes('偷吃柠檬'), text);
   await h.world.stop();
 }
@@ -2942,7 +2942,7 @@ console.log('quote: its own reply on a channel rides along:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('the incoming words are quoted', text.includes('开发鱼: 吃了吗'), text);
-  check('and its own reply follows', text.includes('你说（') && text.includes('还没，等下'), text);
+  check('and its own reply follows', text.includes('] 你说') && text.includes('还没，等下'), text);
   check('without the you: marker the channel plugin puts in front', !text.includes('「你: '), text);
   check('and no claim that nobody answered', !text.includes('还没人接话'), text);
   await h.world.stop();
