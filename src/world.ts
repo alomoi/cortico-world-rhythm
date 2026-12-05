@@ -1824,6 +1824,8 @@ export class RhythmWorld implements World {
       }
       quietOnly = !registered && !ignored;
     }
+    // 正文里既然提到了「微信上有新的消息」或引用了原话，就不能同时说「没有人跟你说话」。
+    if (channelHint || quoteUser) quietOnly = true;
 
     let away: { kind: 'locked' | 'idle'; idleMinutes?: number } | null = null;
     if (limits.awayHint && presence) {

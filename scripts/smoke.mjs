@@ -1401,7 +1401,7 @@ console.log('the prompt carries no configurable name:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
-  check('the opening says nobody is talking', text.includes('没有人跟你说话'), text);
+  check('the opening only reports the quiet', text.includes('安静了约 15 分钟'), text);
   check('no leftover placeholder reaches the body', !text.includes('{user}'), text);
   await h.world.stop();
 }
@@ -1428,6 +1428,11 @@ console.log('quote sanitising:');
 {
   check('markers are stripped', ctxmod.sanitizeQuote('【害羞】你好<wink> sticker:cute') === '你好');
   check('a pure marker quote is dropped', ctxmod.sanitizeQuote('【笑】<wink>') === '');
+  check(
+    'a qq envelope prefix is stripped too',
+    ctxmod.sanitizeQuote('#7 [私聊 14:17] Commedia(29F6A2): 那半个西瓜还在，吃了它？') === '那半个西瓜还在，吃了它？',
+    ctxmod.sanitizeQuote('#7 [私聊 14:17] Commedia(29F6A2): 那半个西瓜还在，吃了它？'),
+  );
   check(
     'the envelope prefix is stripped',
     ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了') === '两个柠檬被开发鱼偷吃了',
@@ -2551,6 +2556,7 @@ console.log('the newest message decides, not the newest quotable one:');
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
   check('the fresh wechat message is announced by name', text.includes('微信上有新的消息'), text);
+  check('and the opening stops claiming nobody talks', !text.includes('没有人跟你说话'), text);
   check('and the older chat line is not passed off as the latest', !text.includes('气泡里的一句话'), text);
   await h.world.stop();
 }
