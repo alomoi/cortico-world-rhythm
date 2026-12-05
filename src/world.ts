@@ -1762,6 +1762,7 @@ export class RhythmWorld implements World {
     let unanswered = this.state.unanswered > 0;
     let exchange: NudgeQuote | null = null;
     let exchangeBare: { at: string; channel: string } | null = null;
+    let anchorAt = 0;
     let quoteSelf: NudgeQuote | null = null;
 
     // 最新一条消息（任何渠道）以及它能不能进正文：引用、渠道提示、「没人说话」都用同一把尺子。
@@ -1791,19 +1792,33 @@ export class RhythmWorld implements World {
       const stale = (this.handoffAt > 0 && this.lastActivitySeen <= this.handoffAt)
         || now - this.lastActivitySeen >= limits.contextStaleMinutes * 60_000;
       if (limits.contextQuotes && stale) {
-        if (newest) {
-          const at = this.quoteStamp(newest.at, now);
-          const channel = this.channelLabel(newest.type ?? '');
-          const registered = isRegisteredChannel(channelOf(newest.type), this.channelsTable);
-          if (newestQuotable) {
-            const kind = conversationKindOf({ meta: newest.meta } as EventEnvelope);
-            exchange = { at, channel, text: newest.text, kind: kind ?? undefined };
+        // 锚点是它自己最后说的那句：找回它当时在回谁，而不是硬套最新一条
+        let anchor: typeof newest = newest;
+        if (said) {
+          for (const line of thread.users) {
+            if (line.at <= said.at) anchor = line;
+            else break;
+          }
+        }
+        const target = anchor;
+        if (target) {
+          anchorAt = target.at;
+          const at = this.quoteStamp(target.at, now);
+          const channel = this.channelLabel(target.type ?? '');
+          const quotable = this.canQuote({ type: target.type ?? '', senderKey: target.senderKey, meta: target.meta });
+          const registered = isRegisteredChannel(channelOf(target.type ?? ''), this.channelsTable);
+          if (quotable) {
+            const kind = conversationKindOf({ meta: target.meta } as EventEnvelope);
+            exchange = { at, channel, text: target.text, kind: kind ?? undefined };
           } else if (registered) {
             // 渠道登记过、只是发信人不熟：只说「什么时候、在哪个渠道」
             exchangeBare = { at, channel };
           }
         }
-        if (said) {
+        // 自己那句只在「它确实是在回这一条」时才跟上，免得把旧话题拼到新消息后面
+        if (said && anchor && said.at >= anchor.at) {
+          quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered };
+        } else if (said && !anchor) {
           quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered };
         }
         if (exchange || exchangeBare || quoteSelf) this.handoffAt = 0;
@@ -1832,6 +1847,8 @@ export class RhythmWorld implements World {
       }
       quietOnly = !registered && !ignored;
     }
+    // 同一句里既说「QQ上有新的消息」又说「最后一次对话是…在 QQ 上」是重复；留更新鲜的那条
+    if (exchangeBare && channelHint && newest && anchorAt === newest.at) exchangeBare = null;
     // 正文里既然提到了「微信上有新的消息」或引用了原话，就不能同时说「没有人跟你说话」。
     if (channelHint || exchange || exchangeBare) quietOnly = true;
 

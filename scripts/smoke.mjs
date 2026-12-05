@@ -2900,7 +2900,7 @@ console.log('quote: a registered channel with an unknown sender only gives the t
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('only the time and the channel are named', /最后一次对话是 \d\d:\d\d，在 QQ 上。/.test(text), text);
+  check('the fresh message is named by channel instead', text.includes('QQ上有新的消息') && !text.includes('最后一次对话是'), text);
   check('and the stranger words stay out', !text.includes('偷吃柠檬'), text);
   await h.world.stop();
 }

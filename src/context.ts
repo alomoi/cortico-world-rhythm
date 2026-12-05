@@ -28,6 +28,8 @@ export interface Thread {
   lastUser: ThreadLine | null;
   /** 它自己最后一次「说话」的事件（桌宠/控制台的 self 记录）。 */
   lastSelf: (ThreadLine & { answered: boolean }) | null;
+  /** 最近几条人侧消息（旧→新，最多 40 条），用来找回「它那句话在回谁」。 */
+  users: ThreadLine[];
 }
 
 /** 渠道标记：`【表情,动作】`、`<wink>`、`sticker:xx`、附件占位。 */
@@ -127,6 +129,7 @@ export function buildThread(
   },
 ): Thread {
   let lastUser: ThreadLine | null = null;
+  const users: ThreadLine[] = [];
   let lastSelf: (ThreadLine & { answered: boolean }) | null = null;
   // 「它上次开口有没有被接」看的是所有对话；引用另按 isQuotable 收紧
   let lastAnyPersonAt = 0;
@@ -141,6 +144,8 @@ export function buildThread(
       const text = sanitizeQuote(event.text);
       if (text && (!lastUser || at >= lastUser.at)) {
         lastUser = { at, text, type: event.type, senderKey: event.senderKey, meta: event.meta };
+        users.push(lastUser);
+        if (users.length > 40) users.shift();
       }
       continue;
     }
@@ -152,5 +157,5 @@ export function buildThread(
 
   // 它说完之后有人接话 → 不算「没人接」；这里用全部人侧事件，不受引用筛选影响
   if (lastSelf && lastAnyPersonAt > lastSelf.at) lastSelf.answered = true;
-  return { lastUser, lastSelf };
+  return { lastUser, lastSelf, users };
 }
