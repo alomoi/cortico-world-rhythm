@@ -2944,6 +2944,7 @@ console.log('quote: its own reply on a channel rides along:');
   check('the incoming words are quoted', text.includes('开发鱼: 吃了吗'), text);
   check('and its own reply follows', text.includes('你说（') && text.includes('还没，等下'), text);
   check('without the you: marker the channel plugin puts in front', !text.includes('「你: '), text);
+  check('and no claim that nobody answered', !text.includes('还没人接话'), text);
   await h.world.stop();
 }
 
@@ -3003,6 +3004,22 @@ console.log('restart: its last words are remembered from the event store:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('a restart still knows what it said', text.includes('在的'), text);
+  await h.world.stop();
+}
+
+console.log('quote: an activity note is never mistaken for speech:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  h.events.push({
+    cursor: 1, type: 'desktop-pet.self', ts: new Date(clock).toISOString(), source: 'desktop-pet',
+    origin: 'external', text: '做了:append_file、end_turn', meta: { kind: 'activity' },
+  });
+  await boot(h);
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the tool note is left out', !text.includes('append_file'), text);
   await h.world.stop();
 }
 

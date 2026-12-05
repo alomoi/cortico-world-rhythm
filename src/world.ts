@@ -38,7 +38,7 @@ import type { Language } from 'cortico/core/language.ts';
 import { shortTime } from 'cortico/core/util.ts';
 import { rhythmConfigGroups, RHYTHM_ID, type RhythmConfigSection } from './config.ts';
 import { fillTemplate, HINT_KINDS, loadMessages, messagesPath, type HintKind } from './messages.ts';
-import { buildThread, conversationKindOf, isMessageEvent, sanitizeQuote } from './context.ts';
+import { buildThread, conversationKindOf, isMessageEvent, sanitizeQuote, selfSpeechText } from './context.ts';
 import {
   channelLabelOf,
   channelOf,
@@ -1817,7 +1817,8 @@ export class RhythmWorld implements World {
         }
         // 自己那句只在「它确实回过这一条」时才跟上，免得把旧话题拼到新消息后面
         if (said && (!newest || said.at >= newest.at)) {
-          quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered };
+          // 已经把对方那句摆出来了，后面再说「还没人接话」会自相矛盾
+          quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered || !!exchange };
         }
         this.diag('引用', {
           newest: newest ? { at: this.quoteStamp(newest.at, now), type: newest.type } : null,
@@ -1890,7 +1891,7 @@ export class RhythmWorld implements World {
       const event = events[index]!;
       const spoken = Array.isArray(event.tags) && event.tags.includes('speak')
         ? (typeof event.text === 'string' ? event.text : '')
-        : event.type.endsWith('.self') ? this.selfTextOf(event) : '';
+        : event.type.endsWith('.self') ? selfSpeechText(event) : '';
       const text = sanitizeQuote(spoken).replace(/^(?:\u4f60|\u6211|You|you)[:：]\s*/, '');
       if (!text) continue;
       const at = Date.parse(event.ts ?? '');
@@ -1899,16 +1900,6 @@ export class RhythmWorld implements World {
       this.lastSaid = { at, text, channel: channelOf(event.type) };
       return;
     }
-  }
-
-  private selfTextOf(event: EventEnvelope): string {
-    const meta = (event.meta ?? {}) as Record<string, unknown>;
-    if (meta.kind === 'say' || meta.kind === 'ask') {
-      const beats = Array.isArray(meta.beats) ? meta.beats : [];
-      const joined = beats.map((beat) => (beat && typeof beat === 'object' ? (beat as Record<string, unknown>).text : '')).filter((v): v is string => typeof v === 'string').join('');
-      if (joined.trim()) return joined;
-    }
-    return typeof event.text === 'string' ? event.text : '';
   }
 
   private storeEvents(): EventEnvelope[] {

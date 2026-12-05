@@ -64,7 +64,7 @@ export function sanitizeQuote(raw: unknown): string {
 }
 
 /** 从 `.self` 事件里取它说的话；`meta.beats` 是桌宠的逐句记录。 */
-function selfSpeechText(event: EventEnvelope): string {
+export function selfSpeechText(event: EventEnvelope): string {
   const meta = (event.meta ?? {}) as Record<string, unknown>;
   // 只有 say/ask 算「说话」；activity（工具动作）不算
   if (meta.kind !== 'say' && meta.kind !== 'ask') return '';
