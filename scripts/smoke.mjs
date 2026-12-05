@@ -3130,6 +3130,104 @@ console.log('quote: a draft is not something it said:');
   await h.world.stop();
 }
 
+console.log('quote: qq-final keeps the conversation as an address and puts the id after a colon:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq.message', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '[私聊 09:00]：#77 那半个西瓜还在', senderKey: 'private:10086',
+    meta: { conv: 'private:10086', role: 'user', user: 10086, sender: '主人(QQ:10086)' },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the words come out without the envelope', text.includes('那半个西瓜还在') && !text.includes('#77'), text);
+  check('and it is still a private QQ talk', text.includes('（QQ私聊）'), text);
+  await h.world.stop();
+}
+
+console.log('quote: a group address in that shape is still a group:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['group:555'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq.message', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '[群聊 09:00]：#78 群里有人说话', senderKey: 'group:555',
+    meta: { conv: 'group:555', role: 'user', user: 555 },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('a group id never unlocks the words', !text.includes('群里有人说话'), text);
+  await h.world.stop();
+}
+
+console.log('quote: what it sent is not someone talking to it:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1, onlyWhenIdle: false });
+  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq.message', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '[私聊 08:50]：#77 那半个西瓜还在', senderKey: 'private:10086',
+    meta: { conv: 'private:10086', role: 'user', user: 10086 },
+  });
+  h.events.push({
+    cursor: 2, type: 'qq.message', ts: new Date(clock + 60_000).toISOString(), source: 'qq',
+    origin: 'external', text: '[私聊 09:01]：#80 吃了它', senderKey: 'private:10086',
+    meta: { conv: 'private:10086', role: 'assistant', self: true },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('its own echo is not quoted as the other side', !text.includes('吃了它'), text);
+  check('the earlier real line is what gets quoted', text.includes('那半个西瓜还在'), text);
+  await h.world.stop();
+}
+
+console.log('quote: qq promax uses corner brackets and a full width colon:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq.message', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '【QQ私聊 09:00 主人(QQ:10086)】：#99 那半个西瓜还在', senderKey: 'private:10086',
+    meta: { conv: 'private:10086', role: 'user', user: 10086 },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the corner bracket envelope is stripped too', text.includes('那半个西瓜还在') && !text.includes('QQ私聊 09:00'), text);
+  await h.world.stop();
+}
+
+console.log('quote: feishu sends its own prefix with the sender and a footer note:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'feishu', alias: '飞书', senders: ['ou_owner'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'feishu.message', ts: new Date(clock).toISOString(), source: 'feishu',
+    origin: 'external', text: '[飞书私聊] 那半个西瓜还在\n(chatId: oc_1 · messageId: om_2 · from: 主人)',
+    senderKey: 'feishu.ou_owner', meta: { chatId: 'oc_1', messageId: 'om_2', openId: 'ou_owner', chatType: 'p2p' },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the footer note stays out of the quote', text.includes('那半个西瓜还在') && !text.includes('chatId'), text);
+  check('and the channel reads as feishu', text.includes('（飞书私聊）'), text);
+  await h.world.stop();
+}
+
 console.log('restart: its last words are remembered from the event store:');
 {
   at('2026-11-02T09:00:00+08:00');

@@ -794,6 +794,7 @@ export class RhythmWorld implements World {
       if (!Number.isFinite(when) || when < at) continue;
       if (Array.isArray(event.tags) && event.tags.includes('speak')) return true;
       if (event.type.endsWith('.self') && selfSpeechText(event)) return true;
+      if ((event.meta as Record<string, unknown> | undefined)?.self === true && selfSpeechText(event)) return true;
     }
     return false;
   }
@@ -1027,6 +1028,10 @@ export class RhythmWorld implements World {
     if (event.type.endsWith(SELF_SUFFIX)) return false;
     // 渠道回执（qq-official.sent / clawbridge.delivered）是它自己发出去的，不是有人在跟它说话
     if (/\.(sent|delivered|failed|attempt)$/.test(event.type)) return false;
+    // 有的渠道把「它自己发出去的那句」也当普通消息回灌（qq-final 的 qq.message + meta.self）。
+    // 那是它自己的话，不是有人在跟它说话。
+    const meta = (event.meta ?? {}) as Record<string, unknown>;
+    if (meta.self === true || meta.role === 'assistant') return false;
     if (this.isIgnored(event.type)) return false;
     return this.limits().knownChannelsOnly ? ACTIVITY_TYPES.has(event.type) : true;
   }

@@ -63,10 +63,13 @@ const BUILTIN_LABELS: Record<string, string> = {
   'qq-official': 'QQ',
   clawbridge: '微信',
   'wechat-clawbridge': '微信',
+  'wechat-claw': '微信',
+  astrbot: 'AstrBot',
   telegram: 'Telegram',
   discord: 'Discord',
   slack: 'Slack',
   lark: '飞书',
+  feishu: '飞书',
   dingtalk: '钉钉',
 };
 
@@ -95,14 +98,29 @@ export function channelOf(type: string): string {
  * 一旦用昵称去匹配白名单，别人改个昵称就能凒成“可信”。
  * 拿不到 id 就不引用（只提渠道名）。
  */
-export function senderOf(event: { senderKey?: string; meta?: Record<string, unknown> }): string {
+export function senderOf(event: { senderKey?: string; type?: string; meta?: Record<string, unknown> }): string {
   void event.meta;
-  if (typeof event.senderKey === 'string' && event.senderKey.trim()) return event.senderKey.trim();
-  return '';
+  const raw = typeof event.senderKey === 'string' ? event.senderKey.trim() : '';
+  if (!raw) return '';
+  return bareId(raw, channelOf(event.type ?? ''));
+}
+
+/**
+ * 把发信人串收成「一个人的编号」：有的渠道会带上自己的前缀或会话类型。
+ *
+ * - `feishu.ou_xxx` → `ou_xxx`（飞书：`senderKey: 'feishu.' + openId`）
+ * - `private:123456` → `123456`（QQ 系：`senderKey` 是会话地址）
+ * - `group:456` 原样留着——群消息本来就不引用，留着更好排查。
+ */
+function bareId(raw: string, channel: string): string {
+  let id = raw;
+  if (channel && id.toLowerCase().startsWith(`${channel}.`)) id = id.slice(channel.length + 1);
+  if (id.toLowerCase().startsWith('private:')) id = id.slice('private:'.length);
+  return id.trim();
 }
 
 /**面板上展示“最近说话的人”时的宽松取值：只用于给用户看，不参与引用判定。*/
-export function senderHintOf(event: { senderKey?: string; meta?: Record<string, unknown> }): string {
+export function senderHintOf(event: { senderKey?: string; type?: string; meta?: Record<string, unknown> }): string {
   const strict = senderOf(event);
   if (strict) return strict;
   const meta = event.meta;

@@ -41,6 +41,8 @@ const MARKERS: readonly RegExp[] = [
   // AstrBot 会在正文尾部挂一句「（回复这条 qq 消息用 astrbot_send_message）」，那是给它的操作提示。
   /（回复这条[^）\n]{0,60}）/g,
   /\(use [\w-]{1,40} to reply to this[^)\n]{0,40}\)/gi,
+  // 飞书会在正文尾部挂 `(chatId: … · messageId: … · from: …)`，同样是给它的附注。
+  /\((?:chatId|messageId|from)[^)\n]{0,160}\)/g,
 ];
 
 /** 去掉开头的时间前缀，例如 `[23:41] `。 */
@@ -50,7 +52,28 @@ const TIME_PREFIX = /^\[[\d:]{3,8}\]\s*/;
  * 去掉宿主拼出来的信封前缀：`[微信 13:44:13] o9cq80-Y…: `。
  * 只剥开头一到两对方括号，外加一个「名字:」；正文里真正的方括号不受影响。
  */
-const ENVELOPE_PREFIX = /^(?:#\d+\s*)?(?:\[[^\]\n]{0,60}\]\s*){1,2}/;
+const ENVELOPE_SEGMENTS: readonly RegExp[] = [
+  /^#\d{1,24}\s*/,
+  /^\[[^\]\n]{0,60}\]\s*/,
+  /^【[^】\n]{0,60}】\s*/,
+  /^[:：]\s*/,
+];
+
+/**
+ * 反复剥掉开头的信封片段，直到开头不再是信封。
+ *
+ * 各家顺序不一样：`[微信 13:44:13] 名字: `、`[私聊 17:20]：#123 内容`、
+ * `【QQ私聊 17:20 名字(QQ:123)】：#123 内容`。按片段循环剥，比写死一种顺序稳。
+ */
+function stripEnvelope(text: string): string {
+  let rest = text.trimStart();
+  for (let guard = 0; guard < 8; guard += 1) {
+    const before = rest;
+    for (const pattern of ENVELOPE_SEGMENTS) rest = rest.replace(pattern, '');
+    if (rest === before) break;
+  }
+  return rest;
+}
 
 /**
  * 净化一段引用：剥掉渠道标记与时间前缀，压平空白，按字符数截断。
@@ -58,7 +81,7 @@ const ENVELOPE_PREFIX = /^(?:#\d+\s*)?(?:\[[^\]\n]{0,60}\]\s*){1,2}/;
  */
 export function sanitizeQuote(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  let text = raw.replace(ENVELOPE_PREFIX, '').replace(TIME_PREFIX, '');
+  let text = stripEnvelope(raw).replace(TIME_PREFIX, '');
   for (const pattern of MARKERS) text = text.replace(pattern, '');
   text = text.replace(/\s+/g, ' ').trim();
   if (!text) return '';
@@ -70,6 +93,8 @@ export function sanitizeQuote(raw: unknown): string {
 export function selfSpeechText(event: EventEnvelope): string {
   const meta = (event.meta ?? {}) as Record<string, unknown>;
   const raw = typeof event.text === 'string' ? event.text : '';
+  // 有的渠道在 meta.text 里放干净的原话，event.text 只是「已发送」的信封（QQ 系插件）。
+  if (meta.self === true && typeof meta.text === 'string' && meta.text.trim()) return meta.text;
   // 只有 say/ask 算「说话」；activity（工具动作）不算
   if (meta.kind !== 'say' && meta.kind !== 'ask') {
     // 有的渠道把它自己发出去的那句也记成 .self（OneBot 一类：`#12 [私聊 17:20] 你: 内容`）。
@@ -104,11 +129,13 @@ export function conversationKindOf(event: EventEnvelope): 'private' | 'group' | 
   if (target && typeof target === 'object') candidates.push((target as Record<string, unknown>).kind);
   const conv = meta.conv;
   if (conv && typeof conv === 'object') candidates.push((conv as Record<string, unknown>).kind);
+  // 有的渠道把会话写成一串地址：`private:123` / `group:456`（QQ 系插件）。
+  else if (typeof conv === 'string') candidates.push(conv);
   candidates.push(meta.kind, meta.chatType, meta.conversationType);
   for (const candidate of candidates) {
     if (typeof candidate !== 'string') continue;
     const kind = candidate.toLowerCase();
-    if (kind.includes('private') || kind.includes('c2c') || kind.includes('direct') || kind.includes('dm') || kind.includes('friend')) {
+    if (kind.includes('private') || kind.includes('c2c') || kind.includes('direct') || kind.includes('dm') || kind.includes('friend') || kind.includes('p2p')) {
       return 'private';
     }
     if (kind.includes('group') || kind.includes('channel') || kind.includes('room') || kind.includes('guild')) {
@@ -161,7 +188,7 @@ export function buildThread(
     }
     // 渠道插件把「它自己发出去的那句」标成 speak（qq-official.sent 等），
     // 和桌宠的 .self 一样算它说的话，只是文字要从信封里取。
-    const spoken = event.type.endsWith('.self')
+    const spoken = event.type.endsWith('.self') || (event.meta as Record<string, unknown> | undefined)?.self === true
       ? selfSpeechText(event)
       : Array.isArray(event.tags) && event.tags.includes('speak') && typeof event.text === 'string'
         ? event.text
