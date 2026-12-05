@@ -1422,6 +1422,8 @@ export class RhythmWorld implements World {
 
     this.state.sleep.dreamPlan = null;
     this.state.sleep.dreams.push({ at: now, type: plan.type, text: '' });
+    // 跨夜留一份，状态页的「上次梦境」用它（`sleep.dreams` 只活到下一次入夜）。
+    this.state.lastDream = { at: now, type: plan.type };
     // 先落盘再投提示：宿主收到提示就可能立刻结束这一轮，晚一步写就丢了这条记录。
     this.persist();
     this.diag('做梦', { type: plan.type });
@@ -2075,7 +2077,8 @@ export class RhythmWorld implements World {
       today: { nudges: this.state.nudgesToday, cap: limits.dailyCap },
       speak: {
         channels: [...this.channelPrefixes].sort(),
-        labels: [...this.channelPrefixes].sort().map((channel) => this.channelLabelFor(channel)),
+        // 两个渠道可能共用一个别名（微信桥与 wechat-claw 都叫「微信」），显示时只留一个
+        labels: [...new Set([...this.channelPrefixes].sort().map((channel) => this.channelLabelFor(channel)))],
         unanswered: this.state.unanswered,
       },
       willingness: {
@@ -2087,10 +2090,23 @@ export class RhythmWorld implements World {
           : this.minutesUntilDue(limits),
       },
       presence: this.presenceCache ? {
+        at: new Date(this.presenceCache.at).toISOString(),
         state: this.presenceState(this.presenceCache.presence),
         locked: this.presenceCache.presence.locked,
         idleSeconds: this.presenceCache.presence.idleSeconds,
       } : null,
+      dream: {
+        enabled: limits.dreamEnabled,
+        // not-slept = 今晚还没上床；none = 睡了但没做梦；其余是梦的类型（`快乐的` 这种）
+        today: this.state.sleep.nightKey
+          ? (this.state.sleep.dreams.length
+            ? this.state.sleep.dreams[this.state.sleep.dreams.length - 1].type
+            : 'none')
+          : 'not-slept',
+        last: this.state.sleep.dreams.length || !this.state.lastDream
+          ? null
+          : { at: new Date(this.state.lastDream.at).toISOString(), type: this.state.lastDream.type },
+      },
       plan: {
         capped: limits.maxRounds > 0 && this.rounds >= limits.maxRounds,
         nextNudgeAt: windowNow || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)

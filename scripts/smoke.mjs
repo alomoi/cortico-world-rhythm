@@ -2865,6 +2865,45 @@ console.log('panel: every page paints from real server data:');
   });
   const stateText = textOf(stateRoot);
   check('state: the readable channel name is used, not the raw id', stateText.includes('对话窗口') && stateText.includes('微信') && !stateText.includes('desktop-pet') && !stateText.includes('clawbridge'), stateText.slice(0, 140).replace(/\n/g, ' '));
+  check('state: the rows are the ones the owner asked for', ['当前状态', '当日唤醒', '下轮唤醒时间', '搭话意愿', '场景感知', '当日梦境', '说得到话的渠道'].every((k) => stateText.includes(k)), stateText.slice(0, 200).replace(/\n/g, ' '));
+  check('state: the woken count moved into the state line', !stateText.includes('今夜被吵醒'));
+  check('state: the file path is not printed on the page', !stateText.includes('status.json'));
+  check('state: the button says it wakes by hand', stateText.includes('手动唤醒'));
+
+  const snap2 = await h.world.webUi('zh').invoke('state', 'load', []);
+  check('status: dreams are a phase, not a number', snap2.status.dream.today === 'not-slept' && typeof snap2.status.dream.enabled === 'boolean', JSON.stringify(snap2.status.dream));
+  check('status: presence says when it was probed', snap2.status.presence === null || typeof snap2.status.presence.at === 'string', JSON.stringify(snap2.status.presence));
+  check('status: two channels can share one readable name', new Set(snap2.status.speak.labels ?? []).size === (snap2.status.speak.labels ?? []).length, JSON.stringify(snap2.status.speak));
+
+  const paint = async (hh, id, language = 'zh') => {
+    const root2 = makeElement('div');
+    await pages[id].mount({
+      pageId: 'world:rhythm', panelId: id, language, root: root2,
+      signal: new AbortController().signal,
+      invoke: (method, args) => hh.world.webUi(language).invoke(id, method, args ?? []),
+      interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+      ui: makeUi(),
+    });
+    return textOf(root2);
+  };
+
+  // 睡着之后的那一行：「睡觉中 [被吵醒 1 次]」——计数并进状态，不再单独占一行。
+  at('2026-11-02T22:05:00+08:00');
+  const sleeper = harness({ sleepWindow: '22:00-08:00', bedtimeGraceMinutes: 0, repeatMinutes: 10 });
+  await boot(sleeper);
+  sleeper.world.tick();
+  advance(10);
+  sleeper.world.tick();
+  // 入睡那一刻会记一次「已被打扰」，30 分钟内再来人算同一场；这里隔足 40 分钟。
+  advance(40);
+  addEvent(sleeper, 'clawbridge.message');
+  sleeper.world.tick();
+  const dreamSnap = await sleeper.world.webUi('zh').invoke('state', 'load', []);
+  const asleepText = await paint(sleeper, 'state');
+  check('state: a woken sleeper says so in the state line', asleepText.includes('睡觉中 [被吵醒 1 次]'), JSON.stringify(dreamSnap.status.sleep));
+  check('status: a night with no dream says none', dreamSnap.status.dream.today === 'none', JSON.stringify(dreamSnap.status.dream));
+  await sleeper.world.stop();
+
 }
 
 console.log('quote: the last exchange keeps who, where and when:');

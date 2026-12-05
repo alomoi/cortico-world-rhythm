@@ -32,6 +32,8 @@ export interface RhythmState {
   lastOutcomeAt: string | null;
   /** 这一夜的睡眠会话：跨重启保留，避免重启后又发一遍「该睡了」。 */
   sleep: SleepSession;
+  /** 最近一次做过的梦（跨夜保留，状态页用它显示「上次梦境」）。 */
+  lastDream: { at: number; type: string } | null;
 }
 
 /** 一夜的睡眠会话。`nightKey` 是睡眠时段开始那天的日期。 */
@@ -104,6 +106,7 @@ function emptyState(dayKey: string): RhythmState {
     lastOutcome: null,
     lastOutcomeAt: null,
     sleep: emptySleep(),
+    lastDream: null,
   };
 }
 
@@ -188,6 +191,7 @@ export function loadState(file: string, dayKey: string): { state: RhythmState; e
     lastOutcome: bag.lastOutcome === 'delivered' || bag.lastOutcome === 'discarded' ? bag.lastOutcome : null,
     lastOutcomeAt: isoOf(bag.lastOutcomeAt),
     sleep: sleepOf(bag.sleep),
+    lastDream: dreamPlanOf(bag.lastDream),
   };
   if (state.dayKey !== dayKey) {
     state.dayKey = dayKey;

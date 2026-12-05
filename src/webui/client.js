@@ -29,24 +29,38 @@ const ZH = {
   readFailed: '读取失败：',
   // 状态页
   stateTitle: '现在的状态',
-  statePhase: '睡眠相位',
-  statePhaseNone: '不在睡眠时段',
-  statePhaseBedtime: '在宽限期里（还没睡着）',
-  statePhaseAsleep: '睡着了',
-  stateToday: '今天叫醒',
-  stateNext: '下次叫醒',
-  stateNextNone: '这一段已经叫完 / 正在时段里',
-  stateWoke: '今夜被吵醒',
-  stateWokeTimes: '次',
+  stateNow: '当前状态',
+  stateNowNormal: '正常',
+  stateNowRest: '休息中（休息时段）',
+  stateNowBedtime: '准备睡觉（入睡宽限期）',
+  stateNowAsleep: '睡觉中',
+  stateNowWoke: (times) => `睡觉中 [被吵醒 ${times} 次]`,
+  stateToday: '当日唤醒',
+  stateNext: '下轮唤醒时间',
+  stateNextNone: '—',
   stateWilling: '搭话意愿',
-  stateWillingText: (n, factor) => (n > 0 ? `没人回应 ${n} 次，间隔已拉长到 ${factor} 倍` : '最近有人回应，间隔是基准值'),
-  statePresence: '在场探测',
-  statePresenceNone: '还没有探测过',
-  statePresenceLine: (state, locked, idle) => `${state}${locked ? '，屏幕锁着' : ''}${idle ? `，键鼠 ${Math.round(idle / 60)} 分钟没动` : ''}`,
+  stateWillingText: (n, factor) => (n > 0 ? `上次主动搭话没有人回应，当前唤醒间隔为基准值的 ${factor} 倍` : '上次主动搭话有被回应，当前唤醒间隔为基准值'),
+  stateWillingCap: (hours) => `上次主动搭话没有人回应，当前唤醒间隔已到上限（${hours} 小时）`,
+  statePresence: '场景感知',
+  statePresenceOff: '关闭',
+  statePresenceOn: '开启',
+  statePresenceIdle: '开启（探测键鼠空闲）',
+  statePresenceNever: '还没探测过',
+  statePresenceLocked: '锁屏',
+  statePresenceInUse: '在用电脑',
+  statePresenceUnknown: '探测失败',
+  statePresenceIdleFor: (minutes) => `${minutes} 分钟没人动`,
+  statePresenceStamp: (at, text) => `[${at} ${text}]`,
+  stateDream: '当日梦境',
+  stateDreamOff: '已关闭',
+  stateDreamNotSlept: '尚未入睡',
+  stateDreamNone: '无',
+  stateDreamType: (type) => `${type}梦`,
+  stateDreamLast: (type) => `[上次梦境：${type}梦]`,
   stateShadowOn: '影子模式：只算不发',
   stateShadowOff: '正常投递',
   stateRefresh: '刷新',
-  stateNudge: '试一次叫醒',
+  stateNudge: '手动唤醒',
   stateNudgeAsk: '现在就叫醒一次？这会用掉今天的一次额度。',
   stateNudgeDone: '已投递，等桌宠自己决定说不说话。',
   stateNudgeShadow: '影子模式：只写进日志，没有投递。',
@@ -110,20 +124,34 @@ const EN = {
   problems: 'Some values were not saved:',
   readFailed: 'Could not load: ',
   stateTitle: 'Right now',
-  statePhase: 'Sleep phase',
-  statePhaseNone: 'Outside the sleep window',
-  statePhaseBedtime: 'In the bedtime grace period',
-  statePhaseAsleep: 'Asleep',
-  stateToday: 'Nudges today',
-  stateNext: 'Next nudge',
-  stateNextNone: 'Done for this stretch / inside a window',
-  stateWoke: 'Woken tonight',
-  stateWokeTimes: 'x',
+  stateNow: 'Current state',
+  stateNowNormal: 'Normal',
+  stateNowRest: 'Resting (rest window)',
+  stateNowBedtime: 'Getting ready for bed (grace period)',
+  stateNowAsleep: 'Asleep',
+  stateNowWoke: (times) => `Asleep [woken ${times}x]`,
+  stateToday: 'Wake-ups today',
+  stateNext: 'Next wake-up time',
+  stateNextNone: '—',
   stateWilling: 'Willingness',
-  stateWillingText: (n, factor) => (n > 0 ? `${n} unanswered, interval stretched to ${factor}x` : 'Answered recently; the interval is at its base value'),
-  statePresence: 'Presence probe',
-  statePresenceNone: 'Not probed yet',
-  statePresenceLine: (state, locked, idle) => `${state}${locked ? ', screen locked' : ''}${idle ? `, no input for ${Math.round(idle / 60)} min` : ''}`,
+  stateWillingText: (n, factor) => (n > 0 ? `${n} unanswered; the interval is now ${factor}x its base value` : 'The last reach-out was answered; the interval is at its base value'),
+  stateWillingCap: (hours) => 'The last reach-out was not answered; the interval is at its cap (' + String(hours) + 'h)',
+  statePresence: 'Scene sensing',
+  statePresenceOff: 'Off',
+  statePresenceOn: 'On',
+  statePresenceIdle: 'On (probes keyboard and mouse idle time)',
+  statePresenceNever: 'not probed yet',
+  statePresenceLocked: 'locked',
+  statePresenceInUse: 'in use',
+  statePresenceUnknown: 'probe failed',
+  statePresenceIdleFor: (minutes) => `no input for ${minutes} min`,
+  statePresenceStamp: (at, text) => `[${at} ${text}]`,
+  stateDream: 'Dreams today',
+  stateDreamOff: 'Off',
+  stateDreamNotSlept: 'Not asleep yet',
+  stateDreamNone: 'None',
+  stateDreamType: (type) => `${type} dream`,
+  stateDreamLast: (type) => `[last dream: ${type}]`,
   stateShadowOn: 'Shadow mode: computed, not delivered',
   stateShadowOff: 'Delivering normally',
   stateRefresh: 'Refresh',
@@ -338,6 +366,53 @@ async function mountForm(ctx, panelId) {
 }
 
 /** 状态页：只读读数 + 刷新 + 试一次叫醒。 */
+/**
+ * 状态页的四个读数各自成句：判定留在服务端，这里只负责翻译成人话。
+ * 一行一个函数，面板文案改动时不用动别的页。
+ */
+function nowText(S, sleep, plan) {
+  if (plan.inWindow === 'rest') return S.stateNowRest;
+  if (sleep.phase === 'bedtime') return S.stateNowBedtime;
+  if (sleep.phase === 'asleep') {
+    const times = Number(sleep.wokeCount ?? 0);
+    return times > 0 ? S.stateNowWoke(times) : S.stateNowAsleep;
+  }
+  return S.stateNowNormal;
+}
+
+function willingText(S, willing, settings) {
+  const count = Number(willing.unanswered ?? 0);
+  const factor = Number(willing.factor ?? 1);
+  const capMinutes = Number(settings.willingnessMaxMinutes ?? 0);
+  const capFactor = capMinutes > 0 ? capMinutes / Math.max(1, Number(settings.repeatMinutes ?? 1)) : 0;
+  if (count > 0 && capFactor > 0 && factor >= capFactor - 0.001) {
+    return S.stateWillingCap(Math.round(capMinutes / 60));
+  }
+  return S.stateWillingText(count, factor.toFixed(2).replace(/\.00$/, ''));
+}
+
+function presenceText(S, presence, settings, language) {
+  const idleProbe = settings.awayIdleProbe !== false;
+  const head = settings.awayDetection === false ? S.statePresenceOff : idleProbe ? S.statePresenceIdle : S.statePresenceOn;
+  if (settings.awayDetection === false || !presence || !presence.at) return head;
+  const at = clock(presence.at, language);
+  const result = presence.state === 'locked'
+    ? S.statePresenceLocked
+    : presence.state === 'unknown'
+      ? S.statePresenceUnknown
+      : presence.idleSeconds ? S.statePresenceIdleFor(Math.round(Number(presence.idleSeconds) / 60)) : S.statePresenceInUse;
+  return `${head} ${S.statePresenceStamp(at, result)}`;
+}
+
+function dreamText(S, dream) {
+  if (dream.enabled === false) return S.stateDreamOff;
+  const today = dream.today === 'not-slept'
+    ? S.stateDreamNotSlept
+    : dream.today === 'none' || !dream.today ? S.stateDreamNone : S.stateDreamType(dream.today);
+  const last = dream.last?.type ? ` ${S.stateDreamLast(dream.last.type)}` : '';
+  return `${today}${last}`;
+}
+
 async function mountState(ctx) {
   const { ui, root } = ctx;
   const zh = String(ctx.language ?? '').startsWith('zh');
@@ -359,24 +434,21 @@ async function mountState(ctx) {
     const willing = status.willingness ?? {};
     const presence = payload.presence;
 
-    const phase = sleep.phase === 'asleep' ? S.statePhaseAsleep : sleep.phase === 'bedtime' ? S.statePhaseBedtime : S.statePhaseNone;
+    const settings = payload.settings ?? {};
+    const dream = status.dream ?? {};
     const rows = [
-      { k: S.statePhase, v: `${phase}${sleep.window ? ` (${sleep.window})` : ''}` },
+      { k: S.stateNow, v: nowText(S, sleep, plan) },
       { k: S.stateToday, v: `${today.nudges ?? 0} / ${today.cap ?? 0}` },
       { k: S.stateNext, v: plan.nextNudgeAt ? clock(plan.nextNudgeAt, ctx.language) : S.stateNextNone },
-      { k: S.stateWoke, v: `${sleep.wokeCount ?? 0} ${S.stateWokeTimes}${sleep.lastWokeBy ? ` (${sleep.lastWokeBy})` : ''}` },
-      { k: S.stateWilling, v: S.stateWillingText(willing.unanswered ?? 0, Number(willing.factor ?? 1).toFixed(2)) },
-      {
-        k: S.statePresence,
-        v: presence
-          ? S.statePresenceLine(presence.state, presence.locked, presence.idleSeconds)
-          : S.statePresenceNone,
-      },
+      { k: S.stateWilling, v: willingText(S, willing, settings) },
+      { k: S.statePresence, v: presenceText(S, presence, settings, ctx.language) },
+      { k: S.stateDream, v: dreamText(S, dream) },
       { k: S.stateChannels, v: (status.speak?.labels ?? status.speak?.channels ?? []).join(', ') || S.stateChannelsNone },
     ];
 
     root.replaceChildren();
-    const card = ui.sheet({ title: S.stateTitle, desc: payload.paths?.status ?? '' });
+    // 文件路径不放在界面上（说明文档里有）；这一页只回答「现在怎么样」。
+    const card = ui.sheet({ title: S.stateTitle });
     card.body.append(ui.kv(rows));
 
     const pillRow = ui.rowbar();
