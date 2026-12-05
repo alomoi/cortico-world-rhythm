@@ -38,7 +38,7 @@ import type { Language } from 'cortico/core/language.ts';
 import { shortTime } from 'cortico/core/util.ts';
 import { rhythmConfigGroups, RHYTHM_ID, type RhythmConfigSection } from './config.ts';
 import { fillTemplate, HINT_KINDS, loadMessages, messagesPath, type HintKind } from './messages.ts';
-import { buildThread, conversationKindOf, sanitizeQuote } from './context.ts';
+import { buildThread, conversationKindOf, isMessageEvent, sanitizeQuote } from './context.ts';
 import {
   channelLabelOf,
   channelOf,
@@ -650,6 +650,7 @@ export class RhythmWorld implements World {
 
   /** 这条外部事件的原话能不能进正文（见 channels.ts 的信任模型）。 */
   private canQuote(event: { type: string; senderKey?: string; meta?: Record<string, unknown> }): boolean {
+    if (!isMessageEvent(event.type)) return false;
     return quoteAllowed(event, this.channelsTable, conversationKindOf(event) === 'group');
   }
 

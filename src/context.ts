@@ -99,6 +99,14 @@ export function conversationKindOf(event: EventEnvelope): 'private' | 'group' | 
 }
 
 /**
+ * 只有「消息」类事件能进引用：戳一戳、摸一下、被拖动都不是话。
+ * 人侧活动（判安静、判有没有人接话）仍然算它们。
+ */
+export function isMessageEvent(type: string): boolean {
+  return type.endsWith('.message');
+}
+
+/**
  * 从事件序列里取最近一条人侧消息与最后一条自述发言。
  * `isPerson` 与叫醒判定共用同一套（渠道无关），保证口径一致；
  * `isQuotable` 额外筛「这条原话能不能引用」（例如只引用私聊）。
