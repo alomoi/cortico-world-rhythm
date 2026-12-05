@@ -3300,6 +3300,82 @@ console.log('restart: its last words are remembered from the event store:');
   await h.world.stop();
 }
 
+console.log('restart: words from a channel that never echoes are not quoted later:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, repeatMinutes: 10, contextStaleMinutes: 1 });
+  const file = stateFilePath(join(h.dir, 'deployment', 'data'));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({
+    version: 1, dayKey: '2026-11-02', nudgesToday: 0, rounds: 0, unanswered: 0,
+    lastNudgeAt: null, lastOutcome: null, lastOutcomeAt: null, sleep: null, lastDream: null,
+    lastSaid: { at: clock + 5 * MINUTE, text: '早上好', channel: 'desktop-pet' },
+  }));
+  h.events.push({
+    cursor: 1, type: 'wechat-claw.message', ts: new Date(clock + 20 * MINUTE).toISOString(),
+    source: 'wechat-claw', origin: 'external', text: '[微信私聊] 在忙吗',
+  });
+  writeChannels(h, [{ channel: 'wechat-claw', alias: '微信', senders: [] }]);
+  await boot(h);
+  check('the stale line is dropped at startup', readState(h).lastSaid === null, JSON.stringify(readState(h).lastSaid));
+  advance(30);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('and it is never quoted', !text.includes('早上好'), text);
+  await h.world.stop();
+}
+
+console.log('restart: an older line from another channel is never passed off as the last one:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, repeatMinutes: 10, contextStaleMinutes: 1 });
+  h.events.push(
+    { cursor: 1, type: 'desktop-pet.message', ts: new Date(clock).toISOString(), source: 'desktop-pet', origin: 'external', text: '早' },
+    { cursor: 2, type: 'desktop-pet.self', ts: new Date(clock + 5 * MINUTE).toISOString(), source: 'desktop-pet', origin: 'external', text: '你说：早上好' },
+    { cursor: 3, type: 'wechat-claw.message', ts: new Date(clock + 20 * MINUTE).toISOString(), source: 'wechat-claw', origin: 'external', text: '[微信私聊] 在忙吗' },
+  );
+  writeChannels(h, [{ channel: 'wechat-claw', alias: '微信', senders: [] }]);
+  await boot(h);
+  advance(30);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('nothing is quoted as its last words', !text.includes('你上次说'), text);
+  check('and the old line never shows up', !text.includes('早上好'), text);
+  await h.world.stop();
+  // 对照(它那句话晚于最新一条消息时照常引用)已由前面几块 .self 用例覆盖，这里不重复。
+}
+
+console.log('restart: its last words survive a channel that records nothing:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  h.events.push({
+    cursor: 1, type: 'wechat-claw.message', ts: new Date(clock).toISOString(), source: 'wechat-claw',
+    origin: 'external', text: '[微信私聊] 在吗',
+  });
+  writeChannels(h, [{ channel: 'wechat-claw', alias: '微信', senders: [] }]);
+  await boot(h);
+  h.world.tick();
+  // 微信桥不发回录事件：只有 outputTap 看到它调了 wechat_send
+  const tap = h.world.outputTap();
+  tap.onEvent({ type: 'response.output_item.added', item: { type: 'function_call', name: 'wechat_send', call_id: 'call_1', id: 'fc_1' } });
+  tap.onEvent({ type: 'response.function_call_arguments.done', item_id: 'call_1', arguments: JSON.stringify({ text: '今晚早点睡' }) });
+  const saved = readState(h).lastSaid;
+  check('the words it said are written into the state file', saved?.text === '今晚早点睡', JSON.stringify(saved));
+  check('and they keep their channel', saved?.channel === 'wechat-claw', JSON.stringify(saved));
+  await h.world.stop();
+
+  // 重启：事件库里一条「它说过话」的记录都没有
+  const again = harness(h.cfg, { dir: h.dir });
+  await boot(again);
+  advance(20);
+  again.world.tick();
+  const text = String(again.pushes.at(-1).spec.render());
+  check('after a restart the last words are still known', text.includes('今晚早点睡'), text);
+  check('and not an older line from another channel', !text.includes('在吗'), text);
+  await again.world.stop();
+}
+
 console.log('quote: an activity note is never mistaken for speech:');
 {
   at('2026-11-02T09:00:00+08:00');

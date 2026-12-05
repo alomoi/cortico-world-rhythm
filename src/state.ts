@@ -34,6 +34,11 @@ export interface RhythmState {
   sleep: SleepSession;
   /** 最近一次做过的梦（跨夜保留，状态页用它显示「上次梦境」）。 */
   lastDream: { at: number; type: string } | null;
+  /**
+   * 它自己最后说过的一句。跨重启保留：有些渠道（微信桥这类）不把自己的发言写进事件库，
+   * 重启后事件库里翻不到，叫醒正文就会退回更早的一句话。
+   */
+  lastSaid: { at: number; text: string; channel: string } | null;
 }
 
 /** 一夜的睡眠会话。`nightKey` 是睡眠时段开始那天的日期。 */
@@ -107,11 +112,21 @@ function emptyState(dayKey: string): RhythmState {
     lastOutcomeAt: null,
     sleep: emptySleep(),
     lastDream: null,
+    lastSaid: null,
   };
 }
 
 const countOf = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+
+const lastSaidOf = (value: unknown): { at: number; text: string; channel: string } | null => {
+  if (!value || typeof value !== 'object') return null;
+  const bag = value as Record<string, unknown>;
+  const at = typeof bag.at === 'number' && Number.isFinite(bag.at) ? bag.at : Date.parse(String(bag.at ?? ''));
+  const text = typeof bag.text === 'string' ? bag.text.trim() : '';
+  if (!Number.isFinite(at) || !text) return null;
+  return { at, text, channel: typeof bag.channel === 'string' ? bag.channel : '' };
+};
 
 const isoOf = (value: unknown): string | null =>
   typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
@@ -192,6 +207,7 @@ export function loadState(file: string, dayKey: string): { state: RhythmState; e
     lastOutcomeAt: isoOf(bag.lastOutcomeAt),
     sleep: sleepOf(bag.sleep),
     lastDream: dreamPlanOf(bag.lastDream),
+    lastSaid: lastSaidOf(bag.lastSaid),
   };
   if (state.dayKey !== dayKey) {
     state.dayKey = dayKey;

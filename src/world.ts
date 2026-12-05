@@ -499,7 +499,11 @@ export class RhythmWorld implements World {
     // 启动即写一次状态与公开状态：这样 status.json 不用等第一次叫醒才出现。
     this.persist();
     this.rollJitter();
+    // 「它上次说了什么」先信状态文件（只有 outputTap 记得住的那类渠道，事件库里根本没有），
+    // 再让事件库补一条更晚的——两者取更晚的那句。
+    if (this.state.lastSaid) this.lastSaid = { ...this.state.lastSaid };
     this.recallLastSaid();
+    this.forgetSpeechFromQuietChannel();
     this.diag('启动', { quietMinutes: limits.quietMinutes, rounds: this.rounds, inWindow: this.lastWindow });
     this.timer = setInterval(() => this.tick(), CHECK_EVERY_MS);
   }
@@ -565,7 +569,7 @@ export class RhythmWorld implements World {
     if (!text) return;
     // 渠道从工具名推：clawbridge_send → clawbridge，引用时能写出「（微信）」
     const head = name.toLowerCase().split('.')[0].split('_')[0];
-    this.lastSaid = { at: Date.now(), text, channel: this.channelOfToolPrefix(head) || channelOfTool(name) };
+    this.rememberSaid({ at: Date.now(), text, channel: this.channelOfToolPrefix(head) || channelOfTool(name) });
     this.streamCallNames.delete(id);
   }
 
@@ -1832,7 +1836,9 @@ export class RhythmWorld implements World {
           channel: this.channelLabelFor(this.lastSaid.channel),
           answered: thread.lastUser !== null && thread.lastUser.at > this.lastSaid.at,
         }
-        : thread.lastSelf
+        : thread.lastSelf && (!newest || thread.lastSelf.at >= newest.at)
+          // 事件库只回放得出「桌宠对话窗口」里的话。若它比最新那条人侧消息还旧，
+          // 说明重启之后另一条渠道上说过什么已经不知道了——宁可这一句不写，也不拿旧话冒充最近一句。
           ? { ...thread.lastSelf, channel: this.channelLabelFor(channelOf(thread.lastSelf.type ?? '')) }
           : null;
       if (said) unanswered = !said.answered;
@@ -1929,6 +1935,16 @@ export class RhythmWorld implements World {
    * 重启后把它上一句话找回来：只要那句还在事件库里（带 speak 标签的渠道发送记录或 .self），
    * 重启后的第一次叫醒就能把「你说（…）」一起带上，不必等它先开口。
    */
+  /**
+   * 记住它刚说的这句：内存一份（这一轮马上要用），状态文件也留一份。
+   * 只放内存是不够的——微信桥这类渠道不发回录事件，重启后事件库里翻不到它说过什么。
+   */
+  private rememberSaid(said: { at: number; text: string; channel: string }): void {
+    this.lastSaid = said;
+    this.state.lastSaid = said;
+    this.persist();
+  }
+
   private recallLastSaid(): void {
     const events = this.storeEvents();
     for (let index = events.length - 1; index >= 0; index--) {
@@ -1941,9 +1957,44 @@ export class RhythmWorld implements World {
       const at = Date.parse(event.ts ?? '');
       if (!Number.isFinite(at)) continue;
       if (this.lastSaid && this.lastSaid.at >= at) return;
-      this.lastSaid = { at, text, channel: channelOf(event.type) };
+      if (this.newestPerson() > at) return; // 比最新一条人侧消息还旧：多半是重启后丢的那句话，别拿来冒充最近一句
+      this.rememberSaid({ at, text, channel: channelOf(event.type) });
       return;
     }
+  }
+
+  /** 最新一条人侧消息的时刻；没有就是 0。 */
+  private newestPerson(): number {
+    return this.latestPersonActivity().at;
+  }
+
+  /** 这个渠道会不会把自己的发言写回事件库（微信桥、AstrBot、飞书这几个都不会）。 */
+  private channelRecordsSpeech(channel: string): boolean {
+    const events = this.storeEvents();
+    for (const event of events) {
+      if (channelOf(event.type) !== channel) continue;
+      // 只看「它自己说的话」这一类事件：`speak` 标签在不同插件里含义不一样（有的打在来信上），不能拿来判断。
+      if (event.type.endsWith('.self') && selfSpeechText(event)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * 重启之后，如果最新那条消息来自「不记自己发言」的渠道，而它记得的最后一句话更旧，
+   * 那这句话就不是最近说的——宁可这次不写「你上次说」，也不拿旧话顶替。
+   */
+  private forgetSpeechFromQuietChannel(): void {
+    const newest = this.latestPersonActivity();
+    if (!newest.at || !newest.type || !this.lastSaid) return;
+    if (this.lastSaid.at >= newest.at) return;
+    if (this.channelRecordsSpeech(channelOf(newest.type))) return;
+    this.host?.log.debug('作息:那个渠道不记自己的发言，重启后就不知道它说过什么了', {
+      channel: channelOf(newest.type),
+      saidAt: new Date(this.lastSaid.at).toISOString(),
+    });
+    this.lastSaid = null;
+    this.state.lastSaid = null;
+    this.persist();
   }
 
   private storeEvents(): EventEnvelope[] {
@@ -1987,6 +2038,8 @@ export class RhythmWorld implements World {
       lastOutcome: this.state.lastOutcome,
       lastOutcomeAt: this.state.lastOutcomeAt,
       sleep: this.state.sleep,
+      lastDream: this.state.lastDream,
+      lastSaid: this.state.lastSaid,
     });
     if (error) this.host?.log.warn('作息:状态写不进去', { error });
     this.writeStatus();
