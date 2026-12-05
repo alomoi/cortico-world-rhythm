@@ -40,6 +40,7 @@ import { rhythmConfigGroups, RHYTHM_ID, type RhythmConfigSection } from './confi
 import { fillTemplate, HINT_KINDS, loadMessages, messagesPath, type HintKind } from './messages.ts';
 import { buildThread, conversationKindOf, isMessageEvent, sanitizeQuote, selfSpeechText } from './context.ts';
 import {
+  AUDITED_CHANNELS,
   channelLabelOf,
   channelOf,
   channelOfTool,
@@ -407,6 +408,7 @@ export class RhythmWorld implements World {
       },
       channels: this.channelsTable.channels,
       recentSenders: this.recentSenders(),
+      auditedChannels: [...AUDITED_CHANNELS],
       messages: { kinds: [...HINT_KINDS] },
       status: this.statusPayload(),
       presence: this.presenceCache

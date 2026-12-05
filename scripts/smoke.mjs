@@ -3048,6 +3048,25 @@ console.log('stream: a tool named wechat_send speaks on the wechat-claw channel:
   await h.world.stop();
 }
 
+console.log('quote: a channel nobody checked never gets its words quoted:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  // 一个没核对过发信人机制的渠道：即使填了 id，也只许提渠道名。
+  writeChannels(h, [{ channel: 'telegram', alias: '电报', senders: ['42'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'telegram.message', ts: new Date(clock).toISOString(), source: 'telegram',
+    origin: 'external', text: '今晚不回来吃饭', senderKey: '42', meta: { conv: { kind: 'private', id: '42' } },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the words of an unchecked channel stay out', !text.includes('今晚不回来吃饭'), text);
+  check('but the channel is still named', text.includes('最后一次对话在电报'), text);
+  await h.world.stop();
+}
+
 console.log('quote: OneBot records its own line as a .self event:');
 {
   at('2026-11-02T09:00:00+08:00');

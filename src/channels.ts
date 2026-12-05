@@ -32,6 +32,20 @@ export const CONVERSATION_LABEL: Record<'zh' | 'en', string> = {
 /** 不干涉也不引用：Coo 自己的控制台窗口。 */
 export const IGNORED_CHANNELS: readonly string[] = ['console'];
 
+/**
+ * 核对过「发信人 id 是账号」的渠道。只有这些渠道的原话才可能进正文：
+ * 判断依据是插件源码——senderKey 取自协议层的账号标识（openid / QQ 号 / wxid），不是昵称。
+ * 没核对过的渠道一律只给渠道提示：宁可丢引用，也不能把外人说的话当成主人的引用。
+ */
+export const AUDITED_CHANNELS: readonly string[] = [
+  'desktop-pet', // 对话窗口：本体
+  'clawbridge', // 微信桥：wxid / 微信 id
+  'wechat-claw', // 微信桥另一个实现
+  'qq-official', // 官方 QQ：user_openid
+  'qq', // OneBot：QQ 号
+  'astrbot', // AstrBot：channel:sender
+];
+
 export interface ChannelRow {
   /** 渠道前缀，即事件类型里第一个点之前的部分（`qq.message` → `qq`）。 */
   channel: string;
@@ -226,6 +240,8 @@ export function quoteAllowed(
   if (IGNORED_CHANNELS.includes(channel)) return false;
   if (channel === CONVERSATION_CHANNEL) return true;
   if (isGroup) return false;
+  // 没核对过的渠道：只提渠道名，不引用内容。
+  if (!AUDITED_CHANNELS.includes(channel)) return false;
   const row = table.channels.find((entry) => entry.channel === channel);
   if (row && row.senders.length > 0) return row.senders.includes(senderOf(event));
   return false;
