@@ -351,7 +351,21 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 | `src/webui/client.js` | 浏览器侧面板（纯 ESM，无 import，自带 zh/en；状态页/表单页/渠道三格表/文案页） |
 | `src/presence.ts` | 锁屏与空闲探测（PowerShell 内联 C#，5 秒缓存） |
 | `src/diagnostics.ts` | 诊断模式：`diagnostics.json` + `debug.log`（256KB 轮转） |
-| `src/state.ts` | `state.json`：今日计数、睡眠会话、搭话意愿；原子写 |
+| `src/state.ts` | `state.json`：今日计数、睡眠会话、搭话意愿、`lastSaid`（它最后说了什么，跨重启）、`lastDream`（上次梦境）；原子写 |
+
+
+### 9.1 内存里的东西必须能落盘（2026-12-05 夜踩的坑）
+
+`persist()`（`src/world.ts`）是**手写字段清单**，不是 `JSON.stringify(this.state)`。所以：
+
+- 往 `RhythmState` 加字段，**必须同时改 `persist()`**，否则它只活在内存里（`lastDream` 就这样静默丢了几个版本）；
+- 反过来，`recallLastSaid()` 这类「重启后从事件库重建」的逻辑，要区分**渠道会不会回写自己的发言**；
+  只看 `.self` 事件（`speak` 标签在不同插件里含义不同，`wechat-claw` 就被它误判过）；
+- 宿主存进会话记录的 `function_call.arguments` **可能是截断的**（`{"text": "收到，库..."}` 是原文就这样，
+  不是我们剪的），所以别指望拿它当「它说过什么」的长期来源。
+
+判断口径：**只要某个值会影响下一轮正文**（比如「你上次说」），就必须跟着 `state.json` 走；
+宁可罕见过一次空白，也不要拿旧值冒充新值。
 
 **信任模型（引用）**，判定顺序写在 `src/channels.ts` 的 `quoteAllowed()`：
 
