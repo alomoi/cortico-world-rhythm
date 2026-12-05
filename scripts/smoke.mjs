@@ -2178,6 +2178,43 @@ console.log('channel table: the seed file, the alias, and the silence by default
   await h2.world.stop();
 }
 
+console.log('channel table: the page can name who spoke last:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10 });
+  await boot(h);
+  h.events.push({
+    cursor: h.events.length + 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(),
+    source: 'clawbridge', origin: 'external', text: '在忙吗', senderKey: 'wxid_abc',
+    meta: { conv: { kind: 'private', id: 'wxid_abc' } },
+  });
+  h.world.tick();
+  const snap = await h.world.webUi('zh').invoke('channels', 'load', []);
+  check('the last speaker of each channel is remembered', snap.recentSenders?.clawbridge?.id === 'wxid_abc', JSON.stringify(snap.recentSenders));
+  await h.world.stop();
+}
+
+console.log('channel table: the official QQ plugin calls itself qq-official:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  await boot(h);
+  const table = channelsOf(h);
+  check('a seed row for the official QQ plugin is created', table.channels.some((row) => row.channel === 'qq-official' && row.alias === 'QQ'), JSON.stringify(table.channels));
+  advance(15);
+  h.world.tick();
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(),
+    source: 'qq-official', origin: 'external', text: '窗台上还有半个西瓜', senderKey: '10001',
+    meta: { conv: { kind: 'private', id: '10001' } },
+  });
+  advance(15);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('a stranger on QQ is named, not quoted', text.includes('QQ上有新的消息。') && !text.includes('西瓜'), text);
+  await h.world.stop();
+}
+
 console.log('channel table: an unknown channel only gets a hint:');
 {
   at('2026-11-02T09:00:00+08:00');

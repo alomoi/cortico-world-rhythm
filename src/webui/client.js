@@ -66,6 +66,9 @@ const ZH = {
   channelsAlias: '怎么称呼它，例如 微信',
   channelsName: '插件事件前缀，例如 clawbridge',
   channelsSenders: '账号 id，逗号分隔；留空则只提示渠道名',
+  channelsRecent: '最近说话的人：',
+  channelsRecentNone: '还没见人说过话——让它先收到一条，这里就会显示对方的 id',
+  channelsFill: '填进可信发信人',
   channelsEmpty: '还没有配过渠道。上面那一行是出厂值。',
   channelsSave: '保存渠道表',
   channelsBad: '渠道表没保存：',
@@ -142,6 +145,9 @@ const EN = {
   channelsAlias: 'What to call it, e.g. WeChat',
   channelsName: 'Plugin event prefix, e.g. clawbridge',
   channelsSenders: 'Account ids, comma separated; empty = channel name only',
+  channelsRecent: 'Last heard from: ',
+  channelsRecentNone: 'Nobody has spoken here yet — after the first message the id shows up here',
+  channelsFill: 'Use this id',
   channelsEmpty: 'No channel configured yet. The row above is the factory value.',
   channelsSave: 'Save the channel table',
   channelsBad: 'The channel table was not saved: ',
@@ -418,21 +424,46 @@ async function mountChannels(ctx) {
   let payload = null;
 
   function appendRow(row) {
+    const wrap = ui.h('div');
     const bar = ui.rowbar();
     const alias = ui.input({ value: row.alias ?? '', placeholder: S.channelsAlias });
     const channel = ui.input({ value: row.channel ?? '', placeholder: S.channelsName, cls: 'mono' });
     const senders = ui.input({ value: (row.senders ?? []).join(', '), placeholder: S.channelsSenders, cls: 'mono' });
     for (const input of [alias, channel, senders]) input.style.flex = '1';
-    const del = ui.button('✕', { size: 'sm', onClick: () => { bar.remove(); } });
+    const del = ui.button('✕', { size: 'sm', onClick: () => { wrap.remove(); } });
     bar.append(alias, channel, senders, del);
-    rowsHost.append(bar);
+
+    // 这个渠道最近一个说话的人：用户不用去别处抄 id，点一下就填进来。
+    const recent = payload?.recentSenders?.[String(row.channel ?? '').toLowerCase()];
+    const hint = ui.msgline('');
+    hint.style.marginLeft = '2px';
+    if (recent?.id) {
+      hint.textContent = `${S.channelsRecent}${recent.id}`;
+      const fill = ui.button(S.channelsFill, {
+        size: 'sm',
+        onClick: () => {
+          const parts = String(senders.value ?? '')
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean);
+          if (!parts.includes(recent.id)) parts.push(recent.id);
+          senders.value = parts.join(', ');
+        },
+      });
+      hint.append(' ', fill);
+    } else {
+      hint.textContent = S.channelsRecentNone;
+    }
+
+    wrap.append(bar, hint);
+    rowsHost.append(wrap);
     return bar;
   }
 
   function collect() {
     const out = [];
-    for (const bar of [...rowsHost.children]) {
-      const inputs = bar.querySelectorAll('input');
+    for (const wrap of [...rowsHost.children]) {
+      const inputs = wrap.querySelectorAll('input');
       const alias = String(inputs[0]?.value ?? '').trim();
       const channel = String(inputs[1]?.value ?? '').trim().toLowerCase();
       if (!channel) continue;

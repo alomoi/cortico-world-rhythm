@@ -117,7 +117,7 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   contextAware: true,
   contextQuotes: true,
   contextStaleMinutes: 120,
-  channelAliases: 'clawbridge=微信, qq=QQ',
+  channelAliases: 'clawbridge=微信, qq=QQ, qq-official=QQ',
   verifySpeakReceipts: true,
   awayDetection: true,
   awayIdleMinutes: 10,

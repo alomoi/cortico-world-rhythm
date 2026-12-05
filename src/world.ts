@@ -48,6 +48,7 @@ import {
   loadChannels,
   quoteAllowed,
   saveChannels,
+  senderOf,
   type ChannelTable,
 } from './channels.ts';
 import { awaySentence, nudgeText, type ModelLanguage, type NudgeQuote } from './model-text.ts';
@@ -369,6 +370,23 @@ export class RhythmWorld implements World {
   }
 
   /** 面板要的一次性快照：设置、渠道表、状态读数、文件位置与已知问题。 */
+  /** 每个渠道最近一个说话的人，给面板「一键填进可信发信人」用。 */
+  private recentSenders(): Record<string, { id: string; at: number }> {
+    const found: Record<string, { id: string; at: number }> = {};
+    for (const event of this.storeEvents()) {
+      // 它自己说的话、系统回执都不算「这个渠道里有人在跟它说话」。
+      if (event.type.endsWith('.self')) continue;
+      const channel = channelOf(event.type);
+      if (!channel || IGNORED_CHANNELS.includes(channel)) continue;
+      const id = senderOf(event);
+      if (!id || id.endsWith('.self')) continue;
+      const at = Date.parse(String(event.ts ?? '')) || 0;
+      const seen = found[channel];
+      if (!seen || at >= seen.at) found[channel] = { id, at };
+    }
+    return found;
+  }
+
   private panelSnapshot(): Record<string, unknown> {
     const dir = join(this.opts.dataDir, 'rhythm');
     const language = this.uiLanguage;
@@ -387,6 +405,7 @@ export class RhythmWorld implements World {
         diagnostics: join(dir, 'diagnostics.json'),
       },
       channels: this.channelsTable.channels,
+      recentSenders: this.recentSenders(),
       messages: { kinds: [...HINT_KINDS] },
       status: this.statusPayload(),
       presence: this.presenceCache

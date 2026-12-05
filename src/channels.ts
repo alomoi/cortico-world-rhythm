@@ -55,6 +55,7 @@ const NOTE =
 /** 内置渠道名：没有别名时用它，比直接写前缀好读。 */
 const BUILTIN_LABELS: Record<string, string> = {
   qq: 'QQ',
+  'qq-official': 'QQ',
   clawbridge: '微信',
   'wechat-clawbridge': '微信',
   telegram: 'Telegram',
@@ -67,7 +68,7 @@ const BUILTIN_LABELS: Record<string, string> = {
 /** 出厂时先把官方插件的渠道摆好，用户只填发信人就行。 */
 const SEED_ROWS: readonly ChannelRow[] = [
   { channel: 'clawbridge', alias: '微信', senders: [] },
-  { channel: 'qq', alias: 'QQ', senders: [] },
+  { channel: 'qq-official', alias: 'QQ', senders: [] },
 ];
 
 export function channelsPath(dataDir: string): string {
