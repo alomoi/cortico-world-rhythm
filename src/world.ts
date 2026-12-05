@@ -1814,7 +1814,7 @@ export class RhythmWorld implements World {
       const channel = channelOf(latest.type);
       const registered = isRegisteredChannel(channel, this.channelsTable);
       const ignored = IGNORED_CHANNELS.includes(channel);
-      if (limits.contextAware && registered && !ignored && !this.canQuote(latest)) {
+      if (limits.contextAware && registered && !ignored && isMessageEvent(latest.type) && !this.canQuote(latest)) {
         channelHint = this.channelLabel(latest.type);
       }
       quietOnly = !registered && !ignored;

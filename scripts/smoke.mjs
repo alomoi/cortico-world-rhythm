@@ -1345,6 +1345,7 @@ console.log('a poke is not a message and never gets quoted:');
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
   check('the poke is not quoted as the last message', !text.includes('最后一条消息'), text);
+  check('and it does not bring a channel line either', !text.includes('上有新的消息'), text);
   await h.world.stop();
 }
 
@@ -1427,6 +1428,11 @@ console.log('quote sanitising:');
 {
   check('markers are stripped', ctxmod.sanitizeQuote('【害羞】你好<wink> sticker:cute') === '你好');
   check('a pure marker quote is dropped', ctxmod.sanitizeQuote('【笑】<wink>') === '');
+  check(
+    'the envelope prefix is stripped',
+    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了') === '两个柠檬被开发鱼偷吃了',
+    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了'),
+  );
   const long = '一'.repeat(80);
   const cut = ctxmod.sanitizeQuote(long);
   check('long quotes are truncated', cut.endsWith('…') && [...cut].length <= 41, String([...cut].length));

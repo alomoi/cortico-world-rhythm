@@ -40,12 +40,18 @@ const MARKERS: readonly RegExp[] = [
 const TIME_PREFIX = /^\[[\d:]{3,8}\]\s*/;
 
 /**
+ * 去掉宿主拼出来的信封前缀：`[微信 13:44:13] o9cq80-Y…: `。
+ * 只剥开头一到两对方括号，外加一个「名字:」；正文里真正的方括号不受影响。
+ */
+const ENVELOPE_PREFIX = /^(?:\[[^\]\n]{0,60}\]\s*){1,2}(?:[^\s:：]{1,48}[:：]\s*)?/;
+
+/**
  * 净化一段引用：剥掉渠道标记与时间前缀，压平空白，按字符数截断。
  * 全是标记时返回空串——调用方据此决定「这条不值得引用」。
  */
 export function sanitizeQuote(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  let text = raw.replace(TIME_PREFIX, '');
+  let text = raw.replace(ENVELOPE_PREFIX, '').replace(TIME_PREFIX, '');
   for (const pattern of MARKERS) text = text.replace(pattern, '');
   text = text.replace(/\s+/g, ' ').trim();
   if (!text) return '';
