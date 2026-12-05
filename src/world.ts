@@ -2079,6 +2079,8 @@ export class RhythmWorld implements World {
         channels: [...this.channelPrefixes].sort(),
         // 两个渠道可能共用一个别名（微信桥与 wechat-claw 都叫「微信」），显示时只留一个
         labels: [...new Set([...this.channelPrefixes].sort().map((channel) => this.channelLabelFor(channel)))],
+        // 「可信渠道」= 人在渠道表里登记过的那些（对话窗口永远可信，由面板自己写死在前）。
+        trusted: [...new Set(this.channelsTable.channels.map((row) => this.channelLabelFor(row.channel)))],
         unanswered: this.state.unanswered,
       },
       willingness: {

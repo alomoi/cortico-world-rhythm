@@ -28,7 +28,7 @@ const ZH = {
   problems: '有几项没能保存：',
   readFailed: '读取失败：',
   // 状态页
-  stateTitle: '现在的状态',
+  stateTitle: '状态',
   stateNow: '当前状态',
   stateNowNormal: '正常',
   stateNowRest: '休息中（休息时段）',
@@ -64,8 +64,9 @@ const ZH = {
   stateNudgeAsk: '现在就叫醒一次？这会用掉今天的一次额度。',
   stateNudgeDone: '已投递，等桌宠自己决定说不说话。',
   stateNudgeShadow: '影子模式：只写进日志，没有投递。',
-  stateChannels: '说得到话的渠道',
-  stateChannelsNone: '还没见过任何说话工具',
+  stateChannels: '可信渠道',
+  stateChannelsChatWindow: '桌宠对话窗口',
+  stateChannelsNone: '不在渠道表里',
   stateSleepWindow: '睡眠时段',
   // 渠道页
   channelsTrust: '谁说的话可以引用',
@@ -123,7 +124,7 @@ const EN = {
   hintMore: 'Details',
   problems: 'Some values were not saved:',
   readFailed: 'Could not load: ',
-  stateTitle: 'Right now',
+  stateTitle: 'State',
   stateNow: 'Current state',
   stateNowNormal: 'Normal',
   stateNowRest: 'Resting (rest window)',
@@ -159,8 +160,9 @@ const EN = {
   stateNudgeAsk: 'Wake the pet now? This uses one of today\'s nudges.',
   stateNudgeDone: 'Delivered; the pet decides whether to say anything.',
   stateNudgeShadow: 'Shadow mode: logged only, nothing delivered.',
-  stateChannels: 'Channels it can talk through',
-  stateChannelsNone: 'No speech tool seen yet',
+  stateChannels: 'Trusted channels',
+  stateChannelsChatWindow: 'desktop chat window',
+  stateChannelsNone: 'nothing else registered',
   stateSleepWindow: 'Sleep window',
   channelsTrust: 'Whose words may be quoted',
     channelsTrustBody: [
@@ -443,7 +445,8 @@ async function mountState(ctx) {
       { k: S.stateWilling, v: willingText(S, willing, settings) },
       { k: S.statePresence, v: presenceText(S, presence, settings, ctx.language) },
       { k: S.stateDream, v: dreamText(S, dream) },
-      { k: S.stateChannels, v: (status.speak?.labels ?? status.speak?.channels ?? []).join(', ') || S.stateChannelsNone },
+      // 对话窗口永远可信、固定写在最前面；其余只列渠道表里登记过的。
+      { k: S.stateChannels, v: [S.stateChannelsChatWindow, ...(status.speak?.trusted ?? [])].join(', ') || S.stateChannelsNone },
     ];
 
     root.replaceChildren();

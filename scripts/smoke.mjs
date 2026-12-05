@@ -2865,7 +2865,9 @@ console.log('panel: every page paints from real server data:');
   });
   const stateText = textOf(stateRoot);
   check('state: the readable channel name is used, not the raw id', stateText.includes('对话窗口') && stateText.includes('微信') && !stateText.includes('desktop-pet') && !stateText.includes('clawbridge'), stateText.slice(0, 140).replace(/\n/g, ' '));
-  check('state: the rows are the ones the owner asked for', ['当前状态', '当日唤醒', '下轮唤醒时间', '搭话意愿', '场景感知', '当日梦境', '说得到话的渠道'].every((k) => stateText.includes(k)), stateText.slice(0, 200).replace(/\n/g, ' '));
+  check('state: the rows are the ones the owner asked for', ['当前状态', '当日唤醒', '下轮唤醒时间', '搭话意愿', '场景感知', '当日梦境', '可信渠道'].every((k) => stateText.includes(k)), stateText.slice(0, 200).replace(/\n/g, ' '));
+  check('state: the card is just called state', stateText.includes('状态') && !stateText.includes('现在的状态'));
+  check('state: the chat window is named and listed first', stateText.includes('桌宠对话窗口'), stateText.slice(0, 240).replace(/\n/g, ' '));
   check('state: the woken count moved into the state line', !stateText.includes('今夜被吵醒'));
   check('state: the file path is not printed on the page', !stateText.includes('status.json'));
   check('state: the button says it wakes by hand', stateText.includes('手动唤醒'));
@@ -2903,6 +2905,17 @@ console.log('panel: every page paints from real server data:');
   check('state: a woken sleeper says so in the state line', asleepText.includes('睡觉中 [被吵醒 1 次]'), JSON.stringify(dreamSnap.status.sleep));
   check('status: a night with no dream says none', dreamSnap.status.dream.today === 'none', JSON.stringify(dreamSnap.status.dream));
   await sleeper.world.stop();
+
+  // 只登记一个微信渠道时，「可信渠道」就只该有它——不能把出厂种子里那个 QQ 也列出来。
+  at('2026-11-02T09:00:00+08:00');
+  const one = harness({});
+  writeChannels(one, [{ channel: 'wechat-claw', alias: '微信', senders: [] }]);
+  await boot(one);
+  const oneText = await paint(one, 'state');
+  check('state: only registered channels count as trusted', oneText.includes('微信') && !oneText.includes('QQ'), oneText.slice(0, 240).replace(/\n/g, ' '));
+  const oneSnap = await one.world.webUi('zh').invoke('state', 'load', []);
+  check('status: the trusted list follows the channel table', JSON.stringify(oneSnap.status.speak.trusted) === '["微信"]', JSON.stringify(oneSnap.status.speak.trusted));
+  await one.world.stop();
 
 }
 
