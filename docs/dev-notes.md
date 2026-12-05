@@ -358,11 +358,24 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 1. `desktop-pet`（对话窗口）永远可引用；
 2. `console` 既不引用也不提示；
 3. 群聊一律只给渠道名；
-4. 该渠道在 `channels.json` 里填了发信人 → 只认 `渠道:账号id`（事件 `senderKey` 或 `meta` 里的 id 字段）；
+4. 该渠道在 `channels.json` 里填了发信人 → 只认事件的 `senderKey`（比对前去掉渠道自己的前缀 `feishu.` 与地址前缀 `private:`，见 `src/channels.ts › bareId`），**不从 `meta` 里捞 id**（那可能是昵称）；
 5. 其余一律只给渠道名（正文「最后一次对话在微信。」）。
 
 渠道表里**没有内置白名单**：不填发信人就不引用内容，这是 1.2.0 的默认姿态，
 对应官方 `injection-risk` 的定义（第三方文字进入 `origin=internal` 的事件）。
+
+**八家渠道的事件形状差异**（源码级核对过，详见 `docs/handoff.md` 第 7.8 节的表）：
+
+- 信封三种：`[微信 13:44:13] 名字: 正文`、`[私聊 17:20]：#77 正文`、`【QQ私聊 09:00 名字(QQ:123)】：#99 正文`。
+  统一由 `src/context.ts › stripEnvelope()` **按片段循环剥**（`#编号`、`[...]`、`【...】`、紧跟的 `：`），不在任何地方写「某个插件专用的正则」。
+- 会话类型三种：`meta.conv.kind`、`meta.target.kind`（`c2c`/`group`/`channel`/`dms`）、`meta.conv` **是字符串**（`"private:123"`/`"group:456"`）；飞书用 `meta.chatType`（`p2p`/`group`）。
+- 发信人三种：裸 id（`10086`）、带渠道前缀（`feishu.ou_x`）、会话地址（`private:10086`）。
+- 它自己说的话三种来源：`*.self` 事件、`tags:['speak']` 的发送回执（`qq-official.sent`）、outputTap 抓到的发送工具调用（`clawbridge_send`/`wechat_send`/`feishu_reply`/`astrbot_send_message`）。
+  另有渠道把它自己那句当普通消息回灌（`qq.message` + `meta.self` + `origin:internal`），`isPersonActivity()` 里有一道 `meta.self === true || meta.role === 'assistant'` 的过滤。
+
+**加渠道适配的纪律（主人明确要求）**：只准**加宽**，不准**改窄**已调好的路径。每加一家都要跑全量 `smoke.mjs`，
+旧断言一条都不许改（文案重构那种必须改的，要在提交信息里写清为什么）。新增的匹配一律写成通用规则，
+不写 `if (channel === 'qq-final')` 这种把某一家的怪癖烧进主流程的东西。
 
 **调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（507 条断言）、
 `check.mjs --write`（改了工具/事件声明后重写 `describe.json`）。
