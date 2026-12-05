@@ -986,6 +986,8 @@ export class RhythmWorld implements World {
     if (event.type === NUDGE_TYPE) return false;
     if (event.type === HINT_TYPE) return false;
     if (event.type.endsWith(SELF_SUFFIX)) return false;
+    // 渠道回执（qq-official.sent / clawbridge.delivered）是它自己发出去的，不是有人在跟它说话
+    if (/\.(sent|delivered|failed|attempt)$/.test(event.type)) return false;
     if (this.isIgnored(event.type)) return false;
     return this.limits().knownChannelsOnly ? ACTIVITY_TYPES.has(event.type) : true;
   }
@@ -1792,15 +1794,8 @@ export class RhythmWorld implements World {
       const stale = (this.handoffAt > 0 && this.lastActivitySeen <= this.handoffAt)
         || now - this.lastActivitySeen >= limits.contextStaleMinutes * 60_000;
       if (limits.contextQuotes && stale) {
-        // 锚点是它自己最后说的那句：找回它当时在回谁，而不是硬套最新一条
-        let anchor: typeof newest = newest;
-        if (said) {
-          for (const line of thread.users) {
-            if (line.at <= said.at) anchor = line;
-            else break;
-          }
-        }
-        const target = anchor;
+        // 引用的对象永远是最新那条消息：它自己那句话只作补充，不能把更新的消息挤掉
+        const target = newest;
         if (target) {
           anchorAt = target.at;
           const at = this.quoteStamp(target.at, now);
@@ -1815,12 +1810,15 @@ export class RhythmWorld implements World {
             exchangeBare = { at, channel };
           }
         }
-        // 自己那句只在「它确实是在回这一条」时才跟上，免得把旧话题拼到新消息后面
-        if (said && anchor && said.at >= anchor.at) {
-          quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered };
-        } else if (said && !anchor) {
+        // 自己那句只在「它确实回过这一条」时才跟上，免得把旧话题拼到新消息后面
+        if (said && (!newest || said.at >= newest.at)) {
           quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered };
         }
+        this.diag('引用', {
+          newest: newest ? { at: this.quoteStamp(newest.at, now), type: newest.type } : null,
+          said: said ? { at: this.quoteStamp(said.at, now), channel: said.channel } : null,
+          quoted: !!exchange, bare: !!exchangeBare, self: !!quoteSelf,
+        });
         if (exchange || exchangeBare || quoteSelf) this.handoffAt = 0;
       }
     }

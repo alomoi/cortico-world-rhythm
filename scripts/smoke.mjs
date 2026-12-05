@@ -2905,6 +2905,22 @@ console.log('quote: a registered channel with an unknown sender only gives the t
   await h.world.stop();
 }
 
+console.log('a send receipt is not someone talking:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10 });
+  await boot(h);
+  advance(20);
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.sent', ts: iso(clock), source: 'qq', origin: 'external',
+    text: '发出去了', meta: {},
+  });
+  h.world.tick();
+  const text = String(h.pushes.at(-1)?.spec.render() ?? '');
+  check('the quiet stretch keeps counting', text.includes('安静了约 20 分钟'), text);
+  await h.world.stop();
+}
+
 Date.now = realNow;
 console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);
 process.exitCode = failures.length === 0 ? 0 : 1;
