@@ -2921,6 +2921,51 @@ console.log('a send receipt is not someone talking:');
   await h.world.stop();
 }
 
+console.log('quote: its own reply on a channel rides along:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '#13 [私聊 09:08] 开发鱼: 吃了吗', senderKey: '10001',
+    meta: { conv: { kind: 'private' } },
+  });
+  advance(1);
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.sent', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '#14 [私聊 09:09] 你: 还没，等下',
+    tags: ['speak'], senderKey: 'qq-official.c2c:10001', meta: {},
+  });
+  advance(15);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the incoming words are quoted', text.includes('开发鱼: 吃了吗'), text);
+  check('and its own reply follows', text.includes('你说（') && text.includes('还没，等下'), text);
+  await h.world.stop();
+}
+
+console.log('quote: a sentence that already ends is left alone:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'desktop-pet.message', ts: new Date(clock).toISOString(), source: 'desktop-pet',
+    origin: 'external', text: '你在干什么',
+  });
+  h.events.push({
+    cursor: 2, type: 'desktop-pet.self', ts: new Date(clock + 60_000).toISOString(), source: 'desktop-pet',
+    origin: 'external', text: '数白饭中...', meta: { kind: 'say' },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('no second full stop after an ellipsis', !text.includes('\u2026。'), text);
+  await h.world.stop();
+}
+
 Date.now = realNow;
 console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);
 process.exitCode = failures.length === 0 ? 0 : 1;

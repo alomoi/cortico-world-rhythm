@@ -149,8 +149,15 @@ export function buildThread(
       }
       continue;
     }
-    if (!event.type.endsWith('.self')) continue;
-    const text = sanitizeQuote(selfSpeechText(event));
+    // 渠道插件把「它自己发出去的那句」标成 speak（qq-official.sent 等），
+    // 和桌宠的 .self 一样算它说的话，只是文字要从信封里取。
+    const spoken = event.type.endsWith('.self')
+      ? selfSpeechText(event)
+      : Array.isArray(event.tags) && event.tags.includes('speak') && typeof event.text === 'string'
+        ? event.text.replace(/^(?:\u4f60|\u6211|You|you)[:：]\s*/, '')
+        : '';
+    if (!spoken) continue;
+    const text = sanitizeQuote(spoken);
     if (!text) continue;
     if (!lastSelf || at >= lastSelf.at) lastSelf = { at, text, type: event.type, senderKey: event.senderKey, answered: false };
   }
