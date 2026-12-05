@@ -85,20 +85,22 @@ export function selfSpeechText(event: EventEnvelope): string {
 /**
  * 从事件里能看出的会话类型：私聊 / 群聊；看不出返回 null。
  *
- * 渠道插件把会话信息放在 `meta.conv.kind`（微信桥用 `private`），有的只用 `meta.kind`
+ * 渠道插件把会话信息放在 `meta.conv.kind`（微信桥）或 `meta.target.kind`（官方 QQ 插件：c2c/group/channel/dms）（微信桥用 `private`），有的只用 `meta.kind`
  * （`message/private`）。这里只认关键词，不认具体渠道：群聊里说话的人可能不是主人，
  * 所以「引用主人原话」这件事必须先能分辨出会话类型。
  */
 export function conversationKindOf(event: EventEnvelope): 'private' | 'group' | null {
   const meta = (event.meta ?? {}) as Record<string, unknown>;
   const candidates: unknown[] = [];
+  const target = meta.target;
+  if (target && typeof target === 'object') candidates.push((target as Record<string, unknown>).kind);
   const conv = meta.conv;
   if (conv && typeof conv === 'object') candidates.push((conv as Record<string, unknown>).kind);
   candidates.push(meta.kind, meta.chatType, meta.conversationType);
   for (const candidate of candidates) {
     if (typeof candidate !== 'string') continue;
     const kind = candidate.toLowerCase();
-    if (kind.includes('private') || kind.includes('direct') || kind.includes('dm') || kind.includes('friend')) {
+    if (kind.includes('private') || kind.includes('c2c') || kind.includes('direct') || kind.includes('dm') || kind.includes('friend')) {
       return 'private';
     }
     if (kind.includes('group') || kind.includes('channel') || kind.includes('room') || kind.includes('guild')) {

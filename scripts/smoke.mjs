@@ -2886,6 +2886,34 @@ console.log('quote: the last exchange keeps who, where and when:');
   await h.world.stop();
 }
 
+console.log('quote: the official QQ plugin names the kind through target.kind:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: iso(clock), source: 'qq', origin: 'external',
+    text: '#5 [私聊 09:05] 熟人(10001): 半个西瓜还在', senderKey: '10001',
+    meta: { target: { kind: 'c2c', id: '10001' } },
+  });
+  advance(15);
+  h.world.tick();
+  const direct = String(h.pushes.at(-1).spec.render());
+  check('a c2c message is named as a private chat', /\u6700\u540e\u4e00\u6b21\u5bf9\u8bdd\uff08QQ\u79c1\u804a\uff09\uff1a\u300c/.test(direct), direct);
+
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: iso(clock), source: 'qq', origin: 'external',
+    text: '#6 [群聊 09:20] 陌生人(20002): 开发鱼偷吃柠檬', senderKey: '20002',
+    meta: { target: { kind: 'group', id: 'g1' } },
+  });
+  advance(15);
+  h.world.tick();
+  const group = String(h.pushes.at(-1).spec.render());
+  check('a group message is only named, never quoted', group.includes('\u6700\u540e\u4e00\u6b21\u5bf9\u8bdd\u5728QQ\u7fa4\u804a') && !group.includes('\u5077\u5403\u67e0\u6aac'), group);
+  await h.world.stop();
+}
+
 console.log('quote: a registered channel with an unknown sender only gives the time and the channel:');
 {
   at('2026-11-02T09:00:00+08:00');
