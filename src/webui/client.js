@@ -69,8 +69,6 @@ const ZH = {
   channelsSenders: '账号 id，逗号分隔；留空则只提示渠道名',
   channelsRecent: '最近说话的人：',
   channelsRecentNone: '还没见人说过话——让它先收到一条，这里就会显示对方的 id',
-  channelsUnaudited: '这个渠道还没核对过发信人 id：正文只提渠道名，不引用原话',
-  channelsSendersOff: '未核对的渠道：填了也不会引用',
   channelsFill: '填进可信发信人',
   channelsEmpty: '还没有配过渠道。上面那一行是出厂值。',
   channelsSave: '保存渠道表',
@@ -151,8 +149,6 @@ const EN = {
   channelsSenders: 'Account ids, comma separated; empty = channel name only',
   channelsRecent: 'Last heard from: ',
   channelsRecentNone: 'Nobody has spoken here yet — after the first message the id shows up here',
-  channelsUnaudited: 'This channel is not checked yet: only its name is mentioned, never the words',
-  channelsSendersOff: 'Not checked: ids here do not enable quotes',
   channelsFill: 'Use this id',
   channelsEmpty: 'No channel configured yet. The row above is the factory value.',
   channelsSave: 'Save the channel table',
@@ -434,9 +430,7 @@ async function mountChannels(ctx) {
     const bar = ui.rowbar();
     const alias = ui.input({ value: row.alias ?? '', placeholder: S.channelsAlias });
     const channel = ui.input({ value: row.channel ?? '', placeholder: S.channelsName, cls: 'mono' });
-    const channelName = String(row.channel ?? '').toLowerCase();
-    const audited = !channelName || (payload?.auditedChannels ?? []).includes(channelName);
-    const senders = ui.input({ value: (row.senders ?? []).join(', '), placeholder: audited ? S.channelsSenders : S.channelsSendersOff, cls: 'mono' });
+    const senders = ui.input({ value: (row.senders ?? []).join(', '), placeholder: S.channelsSenders, cls: 'mono' });
     for (const input of [alias, channel, senders]) input.style.flex = '1';
     const del = ui.button('✕', { size: 'sm', onClick: () => { wrap.remove(); } });
     bar.append(alias, channel, senders, del);
@@ -462,7 +456,6 @@ async function mountChannels(ctx) {
     } else {
       hint.textContent = S.channelsRecentNone;
     }
-    if (!audited) hint.append(' ', ui.chip(S.channelsUnaudited, 'warn'));
 
     wrap.append(bar, hint);
     rowsHost.append(wrap);

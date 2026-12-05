@@ -40,7 +40,6 @@ import { rhythmConfigGroups, RHYTHM_ID, type RhythmConfigSection } from './confi
 import { fillTemplate, HINT_KINDS, loadMessages, messagesPath, type HintKind } from './messages.ts';
 import { buildThread, conversationKindOf, isMessageEvent, sanitizeQuote, selfSpeechText } from './context.ts';
 import {
-  AUDITED_CHANNELS,
   channelLabelOf,
   channelOf,
   channelOfTool,
@@ -50,7 +49,7 @@ import {
   loadChannels,
   quoteAllowed,
   saveChannels,
-  senderOf,
+  senderHintOf,
   type ChannelTable,
 } from './channels.ts';
 import { awaySentence, nudgeText, type ModelLanguage, type NudgeQuote } from './model-text.ts';
@@ -380,7 +379,7 @@ export class RhythmWorld implements World {
       if (event.type.endsWith('.self')) continue;
       const channel = channelOf(event.type);
       if (!channel || IGNORED_CHANNELS.includes(channel)) continue;
-      const id = senderOf(event);
+      const id = senderHintOf(event);
       if (!id || id.endsWith('.self')) continue;
       const at = Date.parse(String(event.ts ?? '')) || 0;
       const seen = found[channel];
@@ -408,7 +407,6 @@ export class RhythmWorld implements World {
       },
       channels: this.channelsTable.channels,
       recentSenders: this.recentSenders(),
-      auditedChannels: [...AUDITED_CHANNELS],
       messages: { kinds: [...HINT_KINDS] },
       status: this.statusPayload(),
       presence: this.presenceCache

@@ -37,15 +37,6 @@ export const IGNORED_CHANNELS: readonly string[] = ['console'];
  * 判断依据是插件源码——senderKey 取自协议层的账号标识（openid / QQ 号 / wxid），不是昵称。
  * 没核对过的渠道一律只给渠道提示：宁可丢引用，也不能把外人说的话当成主人的引用。
  */
-export const AUDITED_CHANNELS: readonly string[] = [
-  'desktop-pet', // 对话窗口：本体
-  'clawbridge', // 微信桥：wxid / 微信 id
-  'wechat-claw', // 微信桥另一个实现
-  'qq-official', // 官方 QQ：user_openid
-  'qq', // OneBot：QQ 号
-  'astrbot', // AstrBot：channel:sender
-];
-
 export interface ChannelRow {
   /** 渠道前缀，即事件类型里第一个点之前的部分（`qq.message` → `qq`）。 */
   channel: string;
@@ -98,11 +89,25 @@ export function channelOf(type: string): string {
 }
 
 /** 发信人 id：宿主给的是 `senderKey`，个别渠道写在 meta 里。只收字符串与数字。 */
+/**
+ * 引用判定用的发信人 id：只认宿主给的 `senderKey`。
+ * 不从 meta 里捞「看起来像 id」的字段——那里可能是昵称，
+ * 一旦用昵称去匹配白名单，别人改个昵称就能凒成“可信”。
+ * 拿不到 id 就不引用（只提渠道名）。
+ */
 export function senderOf(event: { senderKey?: string; meta?: Record<string, unknown> }): string {
+  void event.meta;
   if (typeof event.senderKey === 'string' && event.senderKey.trim()) return event.senderKey.trim();
+  return '';
+}
+
+/**面板上展示“最近说话的人”时的宽松取值：只用于给用户看，不参与引用判定。*/
+export function senderHintOf(event: { senderKey?: string; meta?: Record<string, unknown> }): string {
+  const strict = senderOf(event);
+  if (strict) return strict;
   const meta = event.meta;
   if (meta) {
-    for (const key of ['senderKey', 'user_id', 'userId', 'from', 'wxid']) {
+    for (const key of ['user_id', 'userId', 'from', 'wxid', 'openid']) {
       const value = meta[key];
       if (typeof value === 'string' && value.trim()) return value.trim();
       if (typeof value === 'number' && Number.isFinite(value)) return String(value);
@@ -240,9 +245,10 @@ export function quoteAllowed(
   if (IGNORED_CHANNELS.includes(channel)) return false;
   if (channel === CONVERSATION_CHANNEL) return true;
   if (isGroup) return false;
-  // 没核对过的渠道：只提渠道名，不引用内容。
-  if (!AUDITED_CHANNELS.includes(channel)) return false;
   const row = table.channels.find((entry) => entry.channel === channel);
-  if (row && row.senders.length > 0) return row.senders.includes(senderOf(event));
-  return false;
+  if (!row || row.senders.length === 0) return false;
+  const id = senderOf(event);
+  // 只有完全相等才算：拿不到 id、或 id 不在名单里，都只提渠道名。
+  if (!id) return false;
+  return row.senders.includes(id);
 }
