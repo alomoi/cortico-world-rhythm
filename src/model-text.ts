@@ -152,7 +152,9 @@ export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
   }
   if (line.quoteSelf) {
     // 自己那句只在渠道和上一条不同时才重复点名
-    const sameChannel = !!line.exchange?.channel && line.exchange.channel === line.quoteSelf.channel;
+    // 上面那行（引用原话 / 只说在哪儿 / 渠道提示）已经点过名的渠道，这里不再重复
+    const namedChannel = line.exchange?.channel ?? line.exchangeBare?.channel ?? line.channelHint ?? '';
+    const sameChannel = !!namedChannel && namedChannel === line.quoteSelf.channel;
     const selfWhere = line.quoteSelf.channel && !sameChannel
       ? (language === 'zh' ? `（${line.quoteSelf.channel}）` : ` (${line.quoteSelf.channel})`)
       : '';

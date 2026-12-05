@@ -2911,6 +2911,17 @@ console.log('quote: the official QQ plugin names the kind through target.kind:')
   h.world.tick();
   const group = String(h.pushes.at(-1).spec.render());
   check('a group message is only named, never quoted', group.includes('\u6700\u540e\u4e00\u6b21\u5bf9\u8bdd\u5728QQ\u7fa4\u804a') && !group.includes('\u5077\u5403\u67e0\u6aac'), group);
+
+  // 它在群里回了一句：上一行已经写了「QQ群聊」，这一行就不该再点一次渠道
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.sent', ts: iso(clock + 60_000), source: 'qq', origin: 'external',
+    text: '#7 [群聊 09:21] 你: 那就下周再说', tags: ['speak'],
+    meta: { target: { kind: 'group', id: 'g1' } },
+  });
+  advance(16);
+  h.world.tick();
+  const replied = String(h.pushes.at(-1).spec.render());
+  check('its own reply in the group does not repeat the channel', replied.includes('你说：「那就下周再说') && !replied.includes('（QQ）'), replied);
   await h.world.stop();
 }
 
