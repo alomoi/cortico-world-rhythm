@@ -3026,6 +3026,28 @@ console.log('stream: its words survive the call_id/item_id split:');
   await h.world.stop();
 }
 
+console.log('stream: a tool named wechat_send speaks on the wechat-claw channel:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'wechat-claw', alias: '微信', senders: ['wxid_owner'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'wechat-claw.message', ts: new Date(clock).toISOString(), source: 'wechat-claw',
+    origin: 'external', text: '[微信 09:00] 主人: 那个弄好了吗', senderKey: 'wxid_owner',
+    meta: { conv: { kind: 'private', id: 'wxid_owner' } },
+  });
+  const tap = h.world.outputTap();
+  tap.onEvent({ type: 'response.output_item.added', item: { type: 'function_call', id: 'fc_9', call_id: 'call_9', name: 'wechat_send' } });
+  tap.onEvent({ type: 'response.function_call_arguments.done', item_id: 'fc_9', arguments: '{"text":"\u5f04\u597d\u4e86\uff0c\u4f60\u770b\u770b"}' });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('its reply counts as speech even though the names differ', text.includes('你说：「弄好了，你看看'), text);
+  check('and the channel is the one it really speaks on', !text.includes('wechat-claw') && text.includes('（微信私聊）'), text);
+  await h.world.stop();
+}
+
 console.log('restart: its last words are remembered from the event store:');
 {
   at('2026-11-02T09:00:00+08:00');

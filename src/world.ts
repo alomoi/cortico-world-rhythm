@@ -96,7 +96,7 @@ const DEFAULT_SPEAK_TOOLS = 'pet_say, pet_ask, console_send, clawbridge_send';
 
 /** 说话动词：工具名 `<渠道前缀>_<动词>` 时用它判断是不是在跟人说话。 */
 const SPEECH_VERBS: ReadonlySet<string> = new Set([
-  'say', 'send', 'ask', 'reply', 'message', 'post', 'tell', 'chat', 'whisper', 'notify', 'dm',
+  'say', 'send', 'ask', 'reply', 'message', 'post', 'tell', 'chat', 'whisper', 'notify', 'dm', 'speak',
 ]);
 
 /**
@@ -564,7 +564,8 @@ export class RhythmWorld implements World {
     const text = sanitizeQuote(this.speechArgumentText(name, e.arguments));
     if (!text) return;
     // 渠道从工具名推：clawbridge_send → clawbridge，引用时能写出「（微信）」
-    this.lastSaid = { at: Date.now(), text, channel: channelOfTool(name) };
+    const head = name.toLowerCase().split('.')[0].split('_')[0];
+    this.lastSaid = { at: Date.now(), text, channel: this.channelOfToolPrefix(head) || channelOfTool(name) };
     this.streamCallNames.delete(id);
   }
 
@@ -579,10 +580,28 @@ export class RhythmWorld implements World {
     } catch {
       return '';
     }
-    const preferred = name.toLowerCase() === 'pet_say' ? ['script', 'text'] : ['text', 'message', 'script', 'question', 'content'];
+    const preferred = name.toLowerCase() === 'pet_say' ? ['script', 'text'] : ['text', 'caption', 'message', 'script', 'question', 'content'];
     for (const key of preferred) {
       const value = args[key];
       if (typeof value === 'string' && value.trim()) return value;
+    }
+    return '';
+  }
+
+  /**
+   * 把工具名前缀对到事件前缀上。
+   *
+   * 有的渠道两边名字不一样：`wechat_send` 发出去的事件是 `wechat-claw.message`。
+   * 认不出就返回空串，说话判断与渠道名都会退回旧行为。
+   */
+  private channelOfToolPrefix(prefix: string): string {
+    const flat = (value: string): string => value.replace(/-/g, '');
+    // 台上见过的渠道 + 用户在渠道页亲手登记过的渠道，两边都算
+    const known = [...this.channelPrefixes, ...this.channelsTable.channels.map((row) => row.channel)];
+    for (const channel of known) {
+      if (channel === prefix) return channel;
+      if (channel.startsWith(`${prefix}-`) || prefix.startsWith(`${channel}-`)) return channel;
+      if (flat(channel) === flat(prefix)) return channel;
     }
     return '';
   }
@@ -679,7 +698,8 @@ export class RhythmWorld implements World {
     const underscore = lower.indexOf('_');
     if (underscore <= 0) return false;
     const prefix = lower.slice(0, underscore);
-    if (!this.channelPrefixes.has(prefix)) return false;
+    // 工具前缀与事件前缀不一定同名：wechat_send 发的是 wechat-claw.message
+    if (!this.channelOfToolPrefix(prefix)) return false;
     const verb = lower.slice(underscore + 1).split('_')[0];
     return SPEECH_VERBS.has(verb);
   }
