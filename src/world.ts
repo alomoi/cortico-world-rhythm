@@ -499,6 +499,7 @@ export class RhythmWorld implements World {
     // 启动即写一次状态与公开状态：这样 status.json 不用等第一次叫醒才出现。
     this.persist();
     this.rollJitter();
+    this.recallLastSaid();
     this.diag('启动', { quietMinutes: limits.quietMinutes, rounds: this.rounds, inWindow: this.lastWindow });
     this.timer = setInterval(() => this.tick(), CHECK_EVERY_MS);
   }
@@ -534,10 +535,14 @@ export class RhythmWorld implements World {
     if (e.type === 'response.output_item.added') {
       const item = e.item;
       if (!item || item.type !== 'function_call' || typeof item.name !== 'string') return;
-      const id = typeof item.call_id === 'string' ? item.call_id : typeof item.id === 'string' ? item.id : '';
+      const callId = typeof item.call_id === 'string' ? item.call_id : '';
+      const itemId = typeof item.id === 'string' ? item.id : '';
+      const id = callId || itemId;
       if (id) {
         if (this.streamCallNames.size > 32) this.streamCallNames.clear();
+        // 参数结束事件只带 item_id（fc_…），而外层带的是 call_id（call_…），两个都存一份
         this.streamCallNames.set(id, item.name);
+        if (itemId && itemId !== id) this.streamCallNames.set(itemId, item.name);
       }
       const speech = this.isSpeakTool(item.name);
       if (!this.attempt) return;
@@ -1875,6 +1880,37 @@ export class RhythmWorld implements World {
   }
 
   /** 事件库里最近的外部事件；读不出来就当空的。 */
+  /**
+   * 重启后把它上一句话找回来：只要那句还在事件库里（带 speak 标签的渠道发送记录或 .self），
+   * 重启后的第一次叫醒就能把「你说（…）」一起带上，不必等它先开口。
+   */
+  private recallLastSaid(): void {
+    const events = this.storeEvents();
+    for (let index = events.length - 1; index >= 0; index--) {
+      const event = events[index]!;
+      const spoken = Array.isArray(event.tags) && event.tags.includes('speak')
+        ? (typeof event.text === 'string' ? event.text : '')
+        : event.type.endsWith('.self') ? this.selfTextOf(event) : '';
+      const text = sanitizeQuote(spoken).replace(/^(?:\u4f60|\u6211|You|you)[:：]\s*/, '');
+      if (!text) continue;
+      const at = Date.parse(event.ts ?? '');
+      if (!Number.isFinite(at)) continue;
+      if (this.lastSaid && this.lastSaid.at >= at) return;
+      this.lastSaid = { at, text, channel: channelOf(event.type) };
+      return;
+    }
+  }
+
+  private selfTextOf(event: EventEnvelope): string {
+    const meta = (event.meta ?? {}) as Record<string, unknown>;
+    if (meta.kind === 'say' || meta.kind === 'ask') {
+      const beats = Array.isArray(meta.beats) ? meta.beats : [];
+      const joined = beats.map((beat) => (beat && typeof beat === 'object' ? (beat as Record<string, unknown>).text : '')).filter((v): v is string => typeof v === 'string').join('');
+      if (joined.trim()) return joined;
+    }
+    return typeof event.text === 'string' ? event.text : '';
+  }
+
   private storeEvents(): EventEnvelope[] {
     try {
       return this.host?.store.range({ limit: SCAN_LIMIT, origin: 'external' }) ?? [];

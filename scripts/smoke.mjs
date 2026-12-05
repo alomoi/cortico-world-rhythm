@@ -2967,6 +2967,45 @@ console.log('quote: a sentence that already ends is left alone:');
   await h.world.stop();
 }
 
+console.log('stream: its words survive the call_id/item_id split:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(), source: 'clawbridge',
+    origin: 'external', text: '那个东西弄好了吗',
+  });
+  const tap = h.world.outputTap();
+  tap.onEvent({ type: 'response.output_item.added', item: { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: 'clawbridge_send' } });
+  tap.onEvent({ type: 'response.function_call_arguments.done', item_id: 'fc_1', arguments: '{"text":"\u5f04\u597d\u4e86"}' });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the reply is quoted even though the ids differ', text.includes('弄好了'), text);
+  await h.world.stop();
+}
+
+console.log('restart: its last words are remembered from the event store:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  h.events.push({
+    cursor: 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(), source: 'clawbridge',
+    origin: 'external', text: '在吗',
+  });
+  h.events.push({
+    cursor: 2, type: 'clawbridge.sent', ts: new Date(clock + 60_000).toISOString(), source: 'clawbridge',
+    origin: 'external', text: '#3 [微信 09:01] 你: 在的', tags: ['speak'],
+  });
+  await boot(h);
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('a restart still knows what it said', text.includes('在的'), text);
+  await h.world.stop();
+}
+
 Date.now = realNow;
 console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);
 process.exitCode = failures.length === 0 ? 0 : 1;
