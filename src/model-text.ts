@@ -58,6 +58,8 @@ export interface NudgeLine {
   away?: { kind: 'locked' } | { kind: 'idle'; idleMinutes: number } | null;
   /** 最近这条消息来自不该引用的渠道时，只说去哪个渠道看，不给内容。 */
   channelHint?: string;
+  /** 最新那条来自没登记过的渠道：消息确实来了，开头就别再说「没有人跟你说话」。 */
+  quietOnly?: boolean;
   /** 上下文可能丢失时才提供的引用（对方 / 自己）。 */
   quoteUser?: NudgeQuote | null;
   quoteSelf?: NudgeQuote | null;
@@ -77,6 +79,12 @@ const CLOSING: Record<ModelLanguage, string> = {
 const OPENINGS: Record<ModelLanguage, (line: NudgeLine) => string> = {
   zh: (line) => `[${line.at}] [作息] 安静了约 ${line.quietMinutes} 分钟，没有人跟你说话。`,
   en: (line) => `[${line.at}] [rhythm] It has been quiet for about ${line.quietMinutes} minutes; nobody is talking to you.`,
+};
+
+/** 有人说过话、但那个渠道没登记：只报安静了多久，不评判有没有人在说话。 */
+const QUIET_OPENINGS: Record<ModelLanguage, (line: NudgeLine) => string> = {
+  zh: (line) => `[${line.at}] [作息] 安静了约 ${line.quietMinutes} 分钟。`,
+  en: (line) => `[${line.at}] [rhythm] It has been quiet for about ${line.quietMinutes} minutes.`,
 };
 
 const UNANSWERED_FACT: Record<ModelLanguage, string> = {
@@ -134,7 +142,8 @@ export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
 
   const closing = CLOSING[language];
   optional.push(...quotes);
-  const build = (extra: readonly string[]): string => [OPENINGS[language](line), ...extra, closing].join('\n');
+  const openings = line.quietOnly ? QUIET_OPENINGS : OPENINGS;
+  const build = (extra: readonly string[]): string => [openings[language](line), ...extra, closing].join('\n');
 
   let body = build(optional);
   // 超长就先丢引用，保留事实与收尾

@@ -46,7 +46,9 @@ Date.now = () => clock;
 
 const MINUTE = 60_000;
 const failures = [];
+let checks = 0;
 function check(label, condition, detail = '') {
+  checks += 1;
   if (condition) {
     console.log(`  ok    ${label}`);
   } else {
@@ -330,7 +332,7 @@ console.log('activity resets the timer:');
 // ── 5. 渠道无关：微信 / QQ / B 站都算有人回来 ──────────────────────────────
 console.log('any channel counts as a person:');
 {
-  for (const type of ['clawbridge.message', 'qq.message', 'bilibili.danmaku', 'discord.message']) {
+  for (const type of ['clawbridge.message', 'qq-official.message', 'bilibili.danmaku', 'discord.message']) {
     const h = harness();
     await boot(h);
     advance(14);
@@ -407,7 +409,7 @@ console.log('activityIgnore:');
   const h2 = harness({ activityIgnore: 'qq.system*, bilibili.system' });
   await boot(h2);
   advance(14);
-  addEvent(h2, 'qq.message');
+  addEvent(h2, 'qq-official.message');
   h2.world.tick();
   advance(1);
   h2.world.tick();
@@ -583,7 +585,7 @@ console.log('deferred render is cancelled by later activity:');
   check('nudge got queued', Boolean(queued));
 
   advance(1);
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   check('queued nudge renders to null once the person is back', queued.spec.render() === null);
   check('cancelled nudge is rolled back out of today count', h.world.state.nudgesToday === 0, String(h.world.state.nudgesToday));
   check('cancelled nudge is rolled back out of rounds', h.world.rounds === 0, String(h.world.rounds));
@@ -818,7 +820,7 @@ console.log('willingness counts only unanswered outreach:');
   check('and it does not make the willingness worse', h.world.state.unanswered === 1);
 
   advance(15);
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   h.world.tick();                        // 70：有人回话 → 意愿恢复
   check('a reply clears the unanswered count', h.world.state.unanswered === 0);
   advance(30);
@@ -884,7 +886,7 @@ console.log('channel prefix alone is not enough:');
   const h = harness({ repeatMinutes: 10, backoffAfter: 1 });
   await boot(h);
   advance(1);
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   h.world.tick();
   advance(15);
   h.world.tick();
@@ -916,7 +918,7 @@ console.log('explicit list and ignore list win:');
   const ignored = harness({ repeatMinutes: 10, backoffAfter: 1, speakIgnore: 'qq_send' });
   await boot(ignored);
   advance(1);
-  addEvent(ignored, 'qq.message');
+  addEvent(ignored, 'qq-official.message');
   ignored.world.tick();
   advance(15);
   ignored.world.tick();
@@ -950,7 +952,7 @@ console.log('a reply in the same turn clears the attempt:');
   h.world.tick();
   tapTool(h, 'pet_say');
   advance(5);
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   h.world.tick();
   advance(5);
   h.world.tick();
@@ -1127,7 +1129,7 @@ console.log('counting wake-ups:');
   h.world.tick();
 
   advance(1);
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   h.world.tick();
   check('the first interruption counts once', h.world.state.sleep.wokeCount === 1, JSON.stringify({ meta: h.hints.map((x) => x.spec.meta.kind), sleep: h.world.state.sleep }));
   check('one archived woke event', h.archived.filter((x) => x.event.type === 'rhythm.woke').length === 1);
@@ -1173,7 +1175,7 @@ console.log('the woken hint expires:');
   advance(30);
   h.world.tick();
   advance(1);
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   h.world.tick();
   const hint = h.hints.find((x) => x.spec.meta.kind === 'woken');
   check('a fresh woken hint renders', typeof hint.spec.render() === 'string');
@@ -1188,7 +1190,7 @@ console.log('the woken hint expires:');
   advance(30);
   short.world.tick();
   advance(1);
-  addEvent(short, 'qq.message');
+  addEvent(short, 'qq-official.message');
   short.world.tick();
   const quick = short.hints.find((x) => x.spec.meta.kind === 'woken');
   check('a custom freshness window applies', typeof quick.spec.render() === 'string');
@@ -1207,7 +1209,7 @@ console.log('wakeHint can be turned off:');
   h.world.tick();
   advance(30);
   h.world.tick();
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   h.world.tick();
   check('the wake-up is still counted', h.world.state.sleep.wokeCount === 1);
   check('no woken hint when wakeHint is off', !h.hints.some((x) => x.spec.meta.kind === 'woken'), h.hints.map((x) => x.spec.meta.kind + ':' + String(x.spec.render())).join('|'));
@@ -1320,14 +1322,14 @@ console.log('a group message is never quoted as the person\'s last line:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ contextStaleMinutes: 10 });
-  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['u1'] }]);
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['u1'] }]);
   await boot(h);
   advance(1);
-  addEvent(h, 'qq.message', { meta: { conv: { kind: 'group', id: 'g1' } } });
+  addEvent(h, 'qq-official.message', { meta: { conv: { kind: 'group', id: 'g1' } } });
   h.events[h.events.length - 1].text = '群友甲说的话';
   advance(1);
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: new Date(clock).toISOString(),
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(),
     source: 'qq', origin: 'external', text: '私聊里说的话', senderKey: 'u1',
     meta: { conv: { kind: 'private', id: 'u1' } },
   });
@@ -1350,7 +1352,7 @@ console.log('a group message still counts as someone talking:');
     source: 'desktop-pet', origin: 'external', text: '我先说一句', meta: { kind: 'say', beats: [{ text: '我先说一句' }] },
   });
   advance(1);
-  addEvent(h, 'qq.message', { meta: { conv: { kind: 'group', id: 'g1' } } });
+  addEvent(h, 'qq-official.message', { meta: { conv: { kind: 'group', id: 'g1' } } });
   advance(15);
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
@@ -2013,7 +2015,7 @@ console.log('willingness: conversation zeroes, touch halves, throwing does not:'
   check('throwing does not change it', h.world.state.unanswered === 4, String(h.world.state.unanswered));
   h.world.state.unanswered = 4;
   advance(1);
-  addEvent(h, 'qq.message');
+  addEvent(h, 'qq-official.message');
   h.world.tick();
   check('a conversation clears it', h.world.state.unanswered === 0, String(h.world.state.unanswered));
   await h.world.stop();
@@ -2223,7 +2225,7 @@ console.log('channel table: an unknown channel only gets a hint:');
   advance(15);
   h.world.tick();
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: new Date(clock).toISOString(),
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(),
     source: 'qq', origin: 'external', text: '陌生人发来的链接', senderKey: '10001',
     meta: { conv: { kind: 'private', id: '10001' } },
   });
@@ -2239,12 +2241,12 @@ console.log('channel table: a whitelisted sender is quoted with its channel:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
-  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10001'] }]);
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
   await boot(h);
   advance(15);
   h.world.tick();
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: new Date(clock).toISOString(),
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(),
     source: 'qq', origin: 'external', text: '今晚早点睡', senderKey: '10001',
     meta: { conv: { kind: 'private', id: '10001' } },
   });
@@ -2261,12 +2263,12 @@ console.log('channel table: a sender outside the whitelist is not quoted:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
-  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10001'] }]);
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
   await boot(h);
   advance(15);
   h.world.tick();
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: new Date(clock).toISOString(),
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(),
     source: 'qq', origin: 'external', text: '我是陌生人', senderKey: '99999',
     meta: { conv: { kind: 'private', id: '99999' } },
   });
@@ -2313,12 +2315,12 @@ console.log('channel table: a channel row keeps the user alias:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
-  writeChannels(h, [{ channel: 'qq', alias: '企鹅', senders: [] }]);
+  writeChannels(h, [{ channel: 'qq-official', alias: '企鹅', senders: [] }]);
   await boot(h);
   advance(15);
   h.world.tick();
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: new Date(clock).toISOString(),
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(),
     source: 'qq', origin: 'external', text: '陌生人的话', senderKey: '10001',
     meta: { conv: { kind: 'private', id: '10001' } },
   });
@@ -2327,6 +2329,43 @@ console.log('channel table: a channel row keeps the user alias:');
   const text = String(h.pushes.at(-1).spec.render());
   check('the alias is used in the hint', text.includes('企鹅上有新的消息。'), text);
   await h.world.stop();
+}
+
+console.log('channel table: a channel it never heard of stays silent:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  await boot(h);
+  advance(15);
+  h.world.tick();
+  h.events.push({
+    cursor: h.events.length + 1, type: 'bilibili.message', ts: new Date(clock).toISOString(),
+    source: 'bilibili', origin: 'external', text: '陌生人发来的弹幕',
+    senderKey: '10086', meta: { conv: { kind: 'private', id: '10086' } },
+  });
+  advance(15);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('a channel nobody listed is not named', !text.includes('上有新的消息') && !text.includes('bilibili'), text);
+  check('and its words are not quoted', !text.includes('陌生人发来的弹幕'), text);
+  check('the opening only reports quiet', text.includes('安静了约') && !text.includes('没有人跟你说话'), text);
+
+  writeChannels(h, [
+    { channel: 'clawbridge', alias: '微信', senders: [] },
+    { channel: 'bilibili', alias: 'B站', senders: [] },
+  ]);
+  const listed = harness(h.cfg, { dir: h.dir });
+  await boot(listed);
+  listed.events.push({
+    cursor: listed.events.length + 1, type: 'bilibili.message', ts: new Date(clock).toISOString(),
+    source: 'bilibili', origin: 'external', text: '陌生人发来的弹幕',
+    senderKey: '10086', meta: { conv: { kind: 'private', id: '10086' } },
+  });
+  advance(15);
+  listed.world.tick();
+  const text2 = String(listed.pushes.at(-1).spec.render());
+  check('once the channel is listed its name shows up', text2.includes('B站上有新的消息。'), text2);
+  await listed.world.stop();
 }
 
 console.log('channel table: a broken file loses the user rows:');
@@ -2340,7 +2379,7 @@ console.log('channel table: a broken file loses the user rows:');
   advance(15);
   h.world.tick();
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: new Date(clock).toISOString(),
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: new Date(clock).toISOString(),
     source: 'qq', origin: 'external', text: '白名单里的人说的话', senderKey: '10001',
     meta: { conv: { kind: 'private', id: '10001' } },
   });
@@ -2348,7 +2387,8 @@ console.log('channel table: a broken file loses the user rows:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('a whitelisted sender is not quoted while the file is broken', !text.includes('白名单里的人说的话'), text);
-  check('the channel still gets its name from the built-in label', text.includes('QQ上有新的消息。'), text);
+  check('a channel the broken file lost is not named at all', !text.includes('上有新的消息'), text);
+  check('and the opening does not claim nobody is talking', !text.includes('没有人跟你说话'), text);
   await h.world.stop();
   check('the broken file is left alone for the user to fix', readFileSync(file, 'utf8') === '{ not json');
 }
@@ -2357,7 +2397,7 @@ console.log('channel table: the file is never rewritten on start:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
-  writeChannels(h, [{ channel: 'qq', alias: '我的QQ', senders: ['42'] }]);
+  writeChannels(h, [{ channel: 'qq-official', alias: '我的QQ', senders: ['42'] }]);
   await boot(h);
   const table = channelsOf(h);
   check('the user rows survive', table.channels.length === 1 && table.channels[0].alias === '我的QQ', JSON.stringify(table.channels));
@@ -2531,13 +2571,13 @@ console.log('panel: the channel table can be edited from its page:');
   const ui = h.world.webUi('zh');
   const rows = [
     { channel: 'clawbridge', alias: '微信', senders: [] },
-    { channel: 'qq', alias: '企鹅', senders: ['10001'] },
+    { channel: 'qq-official', alias: '企鹅', senders: ['10001'] },
   ];
   const res = await ui.invoke('channels', 'channels.save', [rows]);
   check('the rows are accepted', res.ok === true, JSON.stringify(res));
   check('they land in channels.json', channelsOf(h).channels.length === 2 && channelsOf(h).channels[1].alias === '企鹅', JSON.stringify(channelsOf(h).channels));
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: iso(clock), source: 'qq', origin: 'external',
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: iso(clock), source: 'qq', origin: 'external',
     text: '陌生人的话', senderKey: '99999', meta: { conv: { kind: 'private' } },
   });
   advance(6);
@@ -2546,14 +2586,14 @@ console.log('panel: the channel table can be edited from its page:');
   check('a message from a stranger only brings the channel name', /企鹅上有新的消息/.test(strangerBody) && !/陌生人的话/.test(strangerBody), strangerBody.slice(0, 160));
   advance(30);
   h.events.push({
-    cursor: h.events.length + 1, type: 'qq.message', ts: iso(clock), source: 'qq', origin: 'external',
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: iso(clock), source: 'qq', origin: 'external',
     text: '熟人的话', senderKey: '10001', meta: { conv: { kind: 'private' } },
   });
   advance(30);
   h.world.tick();
   const closeBody = String(h.pushes.at(-1)?.spec.render());
   check('a message from a listed sender is quoted under the alias', /最后一条消息（\d\d:\d\d，企鹅）：「熟人的话」/.test(closeBody), closeBody.slice(0, 200));
-  const dup = await ui.invoke('channels', 'channels.save', [[{ channel: 'qq', alias: '微信', senders: [] }, { channel: 'clawbridge', alias: '微信', senders: [] }]]);
+  const dup = await ui.invoke('channels', 'channels.save', [[{ channel: 'qq-official', alias: '微信', senders: [] }, { channel: 'clawbridge', alias: '微信', senders: [] }]]);
   check('the same alias twice is refused', dup.ok === false && dup.problems.length > 0, JSON.stringify(dup));
   check('and the good rows stay in the file', channelsOf(h).channels.length === 2, String(channelsOf(h).channels.length));
   await h.world.stop();
@@ -2745,5 +2785,5 @@ console.log('panel: every page paints from real server data:');
 }
 
 Date.now = realNow;
-console.log(failures.length === 0 ? 'PASS' : `FAILED (${failures.length})`);
+console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);
 process.exitCode = failures.length === 0 ? 0 : 1;

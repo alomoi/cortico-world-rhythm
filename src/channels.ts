@@ -210,6 +210,13 @@ export function channelLabelOf(channel: string, table: ChannelTable, language: '
  * 这条外部事件的原话能不能引用进正文。
  * `quoteAllowed` 为 false 时，正文只会说「某某渠道上有新的消息」。
  */
+/** 渠道表里有没有这一行；没登记过的渠道不出现在正文里。 */
+export function isRegisteredChannel(channel: string, table: ChannelTable): boolean {
+  if (!channel) return false;
+  if (channel === CONVERSATION_CHANNEL) return true;
+  return table.channels.some((entry) => entry.channel === channel);
+}
+
 export function quoteAllowed(
   event: { type: string; senderKey?: string; meta?: Record<string, unknown> },
   table: ChannelTable,

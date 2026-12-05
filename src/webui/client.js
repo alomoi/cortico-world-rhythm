@@ -57,7 +57,8 @@ const ZH = {
   channelsTrust: '谁说的话可以引用',
     channelsTrustBody: [
     '对话窗口里的对话永远可以引用——那句话本来就在上下文中。',
-    '其他渠道默认一条都不引用：只提示「XX 上有新的消息」，不带原文。',
+    '没在下面登记过的渠道不会出现在叫醒里，一个字都不提。',
+    '登记过、但没填可信发信人的渠道只提示「XX 上有新的消息」，不带原文。',
     '想让谁的话被引用，就把那个人的账号 id 填进「可信发信人」，可以填多个。',
     '按 id 认人，不按昵称：昵称谁都能改，同一句话换个名字就成了别人说的。',
     '群聊一律只提示渠道名；控制台窗口既不引用也不提示。',
@@ -136,7 +137,8 @@ const EN = {
   channelsTrust: 'Whose words may be quoted',
     channelsTrustBody: [
     'Messages in the chat window are always quotable: they are already in context.',
-    'Every other channel quotes nothing by default; you only get "there is a new message on X".',
+    'A channel that is not listed below never shows up in a nudge, not even its name.',
+    'A listed channel with no trusted sender only says "there is a new message on X".',
     'To let someone be quoted, put their account id under trusted senders (several are fine).',
     'Ids, not nicknames: anyone can change a nickname and make their words someone else\'s.',
     'Group chats only give the channel name; the console window is neither quoted nor mentioned.',

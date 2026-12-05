@@ -45,6 +45,7 @@ import {
   channelOfTool,
   channelsPath,
   IGNORED_CHANNELS,
+  isRegisteredChannel,
   loadChannels,
   quoteAllowed,
   saveChannels,
@@ -1804,13 +1805,18 @@ export class RhythmWorld implements World {
       if (template) unansweredText = fillTemplate(template, { user });
     }
 
-    // 最近这条人侧消息来自不信任的插件渠道：内容不进正文，只提示去哪个渠道看
+    // 渠道表里登记过、但发信人不放心的渠道：内容不进正文，只提示去哪个渠道看。
+    // 没登记过的渠道一律不提（也不说「没有人跟你说话」，因为消息确实来了）。
     let channelHint: string | undefined;
-    if (limits.contextAware && latest.type) {
+    let quietOnly = false;
+    if (latest.type) {
       const channel = channelOf(latest.type);
-      if (channel && !IGNORED_CHANNELS.includes(channel) && !this.canQuote(latest)) {
+      const registered = isRegisteredChannel(channel, this.channelsTable);
+      const ignored = IGNORED_CHANNELS.includes(channel);
+      if (limits.contextAware && registered && !ignored && !this.canQuote(latest)) {
         channelHint = this.channelLabel(latest.type);
       }
+      quietOnly = !registered && !ignored;
     }
 
     let away: { kind: 'locked' | 'idle'; idleMinutes?: number } | null = null;
@@ -1829,6 +1835,7 @@ export class RhythmWorld implements World {
       unanswered,
       unansweredText,
       channelHint,
+      quietOnly,
       away,
       quoteUser,
       quoteSelf,
