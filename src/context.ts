@@ -154,10 +154,11 @@ export function buildThread(
     const spoken = event.type.endsWith('.self')
       ? selfSpeechText(event)
       : Array.isArray(event.tags) && event.tags.includes('speak') && typeof event.text === 'string'
-        ? event.text.replace(/^(?:\u4f60|\u6211|You|you)[:：]\s*/, '')
+        ? event.text
         : '';
     if (!spoken) continue;
-    const text = sanitizeQuote(spoken);
+    // 信封里带着它自己的称呼（`#14 [私聊 15:23] 你: …`），去掉了才能当原话用。
+    const text = sanitizeQuote(spoken).replace(/^(?:\u4f60|\u6211|You|you)[:：]\s*/, '');
     if (!text) continue;
     if (!lastSelf || at >= lastSelf.at) lastSelf = { at, text, type: event.type, senderKey: event.senderKey, answered: false };
   }

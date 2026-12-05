@@ -2943,6 +2943,7 @@ console.log('quote: its own reply on a channel rides along:');
   const text = String(h.pushes.at(-1).spec.render());
   check('the incoming words are quoted', text.includes('开发鱼: 吃了吗'), text);
   check('and its own reply follows', text.includes('你说（') && text.includes('还没，等下'), text);
+  check('without the you: marker the channel plugin puts in front', !text.includes('「你: '), text);
   await h.world.stop();
 }
 
