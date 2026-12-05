@@ -3048,6 +3048,51 @@ console.log('stream: a tool named wechat_send speaks on the wechat-claw channel:
   await h.world.stop();
 }
 
+console.log('quote: OneBot records its own line as a .self event:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq.message', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '#11 [私聊 09:00] 主人(10086): 那半个西瓜还在', senderKey: '10086',
+    meta: { conv: { kind: 'private', id: '10086' } },
+  });
+  h.events.push({
+    cursor: 2, type: 'qq.self', ts: new Date(clock + 60_000).toISOString(), source: 'qq',
+    origin: 'external', text: '#12 [私聊 09:01] 你: 吃了它', senderKey: '10086',
+    meta: { conv: { kind: 'private', id: '10086' } },
+  });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('its own line is quoted even without a speak tag', text.includes('\u4f60\u8bf4\uff1a\u300c\u5403\u4e86\u5b83'), text);
+  check('and the channel stays the private QQ one', text.includes('\uff08QQ\u79c1\u804a\uff09') && !text.includes('#12'), text);
+  await h.world.stop();
+}
+
+console.log('quote: a draft is not something it said:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq.message', ts: new Date(clock).toISOString(), source: 'qq',
+    origin: 'external', text: '#11 [私聊 09:00] 主人(10086): 那半个西瓜还在', senderKey: '10086',
+    meta: { conv: { kind: 'private', id: '10086' } },
+  });
+  const tap = h.world.outputTap();
+  tap.onEvent({ type: 'response.output_item.added', item: { type: 'function_call', id: 'fc_d', call_id: 'call_d', name: 'qq_draft' } });
+  tap.onEvent({ type: 'response.function_call_arguments.done', item_id: 'fc_d', arguments: '{"to":"10086","text":"\u6211\u5148\u5403\u4e00\u534a"}' });
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('a cancelable draft never shows up as its words', !text.includes('\u6211\u5148\u5403\u4e00\u534a'), text);
+  await h.world.stop();
+}
+
 console.log('restart: its last words are remembered from the event store:');
 {
   at('2026-11-02T09:00:00+08:00');

@@ -32,12 +32,15 @@ export interface Thread {
   users: ThreadLine[];
 }
 
-/** 渠道标记：`【表情,动作】`、`<wink>`、`sticker:xx`、附件占位。 */
+/** 渠道标记：`【表情,动作】`、`<wink>`、`sticker:xx`、附件占位、宿主的回复提示。 */
 const MARKERS: readonly RegExp[] = [
   /【[^】]{0,80}】/g,
   /<[^>\n]{1,24}>/g,
   /sticker:[^\s,，。；:：]+/gi,
   /\[blob [^\]]{0,80}\]/g,
+  // AstrBot 会在正文尾部挂一句「（回复这条 qq 消息用 astrbot_send_message）」，那是给它的操作提示。
+  /（回复这条[^）\n]{0,60}）/g,
+  /\(use [\w-]{1,40} to reply to this[^)\n]{0,40}\)/gi,
 ];
 
 /** 去掉开头的时间前缀，例如 `[23:41] `。 */
@@ -66,8 +69,13 @@ export function sanitizeQuote(raw: unknown): string {
 /** 从 `.self` 事件里取它说的话；`meta.beats` 是桌宠的逐句记录。 */
 export function selfSpeechText(event: EventEnvelope): string {
   const meta = (event.meta ?? {}) as Record<string, unknown>;
+  const raw = typeof event.text === 'string' ? event.text : '';
   // 只有 say/ask 算「说话」；activity（工具动作）不算
-  if (meta.kind !== 'say' && meta.kind !== 'ask') return '';
+  if (meta.kind !== 'say' && meta.kind !== 'ask') {
+    // 有的渠道把它自己发出去的那句也记成 .self（OneBot 一类：`#12 [私聊 17:20] 你: 内容`）。
+    // 没有 kind 就看行首是不是它自己的称呼，免得把动作记录当成原话。
+    return /(?:\]|^)\s*(?:你|我|You|you)[:：]\s*\S/.test(raw) ? raw : '';
+  }
   const beats = meta.beats;
   if (Array.isArray(beats)) {
     const parts: string[] = [];

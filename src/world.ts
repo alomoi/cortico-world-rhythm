@@ -784,6 +784,20 @@ export class RhythmWorld implements World {
    * - 它调用了说话工具、又没人回应：`unanswered += 1`，退避据此变稀；
    * - 它安静地结束、或去查资料/整理文件：什么都不记。
    */
+  /**
+   * 这一轮之后它有没有开口。有的渠道（OneBot 一类）只在真正发出后才回录一条 `.self`，
+   * 流里看不到说话调用，所以除了盯流，还要回头看事件库。
+   */
+  private spokeSince(at: number): boolean {
+    for (const event of this.storeEvents()) {
+      const when = Date.parse(event.ts);
+      if (!Number.isFinite(when) || when < at) continue;
+      if (Array.isArray(event.tags) && event.tags.includes('speak')) return true;
+      if (event.type.endsWith('.self') && selfSpeechText(event)) return true;
+    }
+    return false;
+  }
+
   private settleAttempt(): void {
     const attempt = this.attempt;
     this.attempt = null;
@@ -794,7 +808,7 @@ export class RhythmWorld implements World {
       this.host?.log.debug('作息:有人回应了，不再计数');
       return;
     }
-    if (!attempt.spoke) {
+    if (!attempt.spoke && !this.spokeSince(attempt.at)) {
       this.host?.log.debug('作息:这一轮没有对外搭话，不计入退避', { round: this.rounds });
       return;
     }
