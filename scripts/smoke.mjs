@@ -1318,6 +1318,21 @@ console.log('a context handoff triggers quotes even when the quiet is short:');
   await h.world.stop();
 }
 
+console.log('a zero staleness threshold quotes every time:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 2, contextStaleMinutes: 0 });
+  await boot(h);
+  advance(1);
+  addEvent(h, 'desktop-pet.message');
+  h.events[h.events.length - 1].text = '刚说完一句';
+  advance(2);
+  h.world.tick();
+  const text = String(h.pushes[0].spec.render());
+  check('a two minute quiet stretch already quotes', text.includes('最后一条消息') && text.includes('刚说完一句'), text);
+  await h.world.stop();
+}
+
 console.log('a group message is never quoted as the person\'s last line:');
 {
   at('2026-11-02T09:00:00+08:00');

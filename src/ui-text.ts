@@ -222,7 +222,7 @@ const zh: RhythmUi = {
   contextQuotesTitle: '上下文可能丢失时引用原话',
   contextQuotesDescription: '只在交接后或安静很久时，引用最近一两句原话（40 字内，会剥掉渠道标记）。默认开。',
   contextStaleTitle: '多久算「上下文可能丢了」',
-  contextStaleDescription: '安静超过这么多分钟就允许引用原话。缺省 120 分钟。',
+  contextStaleDescription: '安静超过这么多分钟就允许引用原话。缺省 120 分钟；填 0 就每次都允许。',
   lampHint: (info) => {
     const prefix = info.shadow ? '［影子］' : '';
     if (info.windowKind === 'sleep') {
@@ -339,7 +339,7 @@ const en: RhythmUi = {
   contextQuotesTitle: 'Quote the last lines when context may be stale',
   contextQuotesDescription: 'Only after a context handoff or a long quiet stretch, quotes one or two recent lines (40 chars, channel markers stripped). On by default.',
   contextStaleTitle: 'How quiet counts as stale context',
-  contextStaleDescription: 'Quiet minutes after which quoting is allowed. 120 by default.',
+  contextStaleDescription: 'Quiet minutes after which quoting is allowed. 120 by default; 0 always allows it.',
   lampHint: (info) => {
     const prefix = info.shadow ? '[shadow] ' : '';
     if (info.windowKind === 'sleep') {

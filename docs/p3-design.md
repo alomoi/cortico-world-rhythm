@@ -129,7 +129,7 @@
 | `dryRun` | boolean | false | 影子模式：只算、只记日志，不投递 |
 | `contextAware` | boolean | true | 打开后叫醒会带「最后谁在说话 / 它上次开口有没有被接」这些事实 |
 | `contextQuotes` | boolean | true | 允许在上下文可能丢失时引原话（45 字内） |
-| `contextStaleMinutes` | integer | 120 | 安静超过这么久，就认为「该复习一下了」，允许引用 |
+| `contextStaleMinutes` | integer | 120 | 安静超过这么久，就认为「该复习一下了」，允许引用；填 0 表示每次都允许（实测用） |
 
 ---
 
