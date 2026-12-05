@@ -1763,12 +1763,17 @@ export class RhythmWorld implements World {
     let quoteUser: NudgeQuote | null = null;
     let quoteSelf: NudgeQuote | null = null;
 
+    // 最新一条消息（任何渠道）以及它能不能进正文：引用、渠道提示、「没人说话」都用同一把尺子。
+    // 注意先取最新再判可信——反过来会让「最新那条不可信」时错把旧话当成最新（实测踩过）。
+    const thread = buildThread(this.storeEvents(), {
+      isPerson: (event) => this.isPersonActivity(event),
+    });
+    const newest = thread.lastUser;
+    const newestQuotable = newest
+      ? this.canQuote({ type: newest.type ?? '', senderKey: newest.senderKey, meta: newest.meta })
+      : false;
+
     if (limits.contextAware) {
-      const thread = buildThread(this.storeEvents(), {
-        isPerson: (event) => this.isPersonActivity(event),
-        // 原话能不能进正文由信任模型决定：对话窗口 / 一对一白名单 / 发信人白名单
-        isQuotable: (event) => this.canQuote(event),
-      });
       // 流里抓到的「它刚说的话」比 self 事件更新时优先用它（覆盖微信这类渠道）
       const said = this.lastSaid && (!thread.lastSelf || this.lastSaid.at > thread.lastSelf.at)
         ? {
@@ -1783,11 +1788,11 @@ export class RhythmWorld implements World {
       const stale = (this.handoffAt > 0 && this.lastActivitySeen <= this.handoffAt)
         || now - this.lastActivitySeen >= limits.contextStaleMinutes * 60_000;
       if (limits.contextQuotes && stale) {
-        if (thread.lastUser) {
+        if (newest && newestQuotable) {
           quoteUser = {
-            at: this.quoteStamp(thread.lastUser.at, now),
-            channel: this.channelLabel(thread.lastUser.type ?? ''),
-            text: thread.lastUser.text,
+            at: this.quoteStamp(newest.at, now),
+            channel: this.channelLabel(newest.type ?? ''),
+            text: newest.text,
           };
         }
         if (said) {
@@ -1810,12 +1815,12 @@ export class RhythmWorld implements World {
     // 没登记过的渠道一律不提（也不说「没有人跟你说话」，因为消息确实来了）。
     let channelHint: string | undefined;
     let quietOnly = false;
-    if (latest.type) {
-      const channel = channelOf(latest.type);
+    if (newest?.type) {
+      const channel = channelOf(newest.type);
       const registered = isRegisteredChannel(channel, this.channelsTable);
       const ignored = IGNORED_CHANNELS.includes(channel);
-      if (limits.contextAware && registered && !ignored && isMessageEvent(latest.type) && !this.canQuote(latest)) {
-        channelHint = this.channelLabel(latest.type);
+      if (limits.contextAware && registered && !ignored && !newestQuotable) {
+        channelHint = this.channelLabel(newest.type);
       }
       quietOnly = !registered && !ignored;
     }

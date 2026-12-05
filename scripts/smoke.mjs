@@ -2535,6 +2535,47 @@ console.log('settings file: a broken file does not stop the world:');
   await h.world.stop();
 }
 
+console.log('the newest message decides, not the newest quotable one:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 2, contextStaleMinutes: 0 });
+  writeChannels(h, [{ channel: 'clawbridge', alias: '微信', senders: [] }]);
+  await boot(h);
+  advance(1);
+  addEvent(h, 'desktop-pet.message');
+  h.events[h.events.length - 1].text = '气泡里的一句话';
+  advance(1);
+  addEvent(h, 'clawbridge.message');
+  h.events[h.events.length - 1].text = '微信里的一句话';
+  advance(2);
+  h.world.tick();
+  const text = String(h.pushes[0].spec.render());
+  check('the fresh wechat message is announced by name', text.includes('微信上有新的消息'), text);
+  check('and the older chat line is not passed off as the latest', !text.includes('气泡里的一句话'), text);
+  await h.world.stop();
+}
+
+console.log('a reply on a channel it will not quote still counts as an answer:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 2, contextStaleMinutes: 0, willingnessEnabled: false });
+  writeChannels(h, [{ channel: 'clawbridge', alias: '微信', senders: [] }]);
+  await boot(h);
+  advance(1);
+  const tap = h.world.outputTap();
+  tap.onEvent({ type: 'response.output_item.added', item: { type: 'function_call', name: 'clawbridge_send', call_id: 'c9' } });
+  tap.onEvent({ type: 'response.function_call_arguments.done', item_id: 'c9', arguments: JSON.stringify({ text: '在吗' }) });
+  advance(1);
+  addEvent(h, 'clawbridge.message');
+  h.events[h.events.length - 1].text = '在';
+  advance(2);
+  h.world.tick();
+  const text = String(h.pushes[0].spec.render());
+  check('nobody-answered is not claimed', !text.includes('还没人接') && !text.includes('没有回复'), text);
+  check('the channel is still named', text.includes('微信上有新的消息'), text);
+  await h.world.stop();
+}
+
 console.log('panel: load hands every page the same picture:');
 {
   at('2026-11-03T09:00:00+08:00');

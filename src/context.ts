@@ -19,6 +19,8 @@ export interface ThreadLine {
   type?: string;
   /** 发信人 id（宿主给的 senderKey）；缺省表示渠道没提供。 */
   senderKey?: string;
+  /** 事件自带的元信息（判群聊/私聊要用）；缺省表示没有。 */
+  meta?: Record<string, unknown>;
 }
 
 export interface Thread {
@@ -114,14 +116,14 @@ export function isMessageEvent(type: string): boolean {
 
 /**
  * 从事件序列里取最近一条人侧消息与最后一条自述发言。
- * `isPerson` 与叫醒判定共用同一套（渠道无关），保证口径一致；
- * `isQuotable` 额外筛「这条原话能不能引用」（例如只引用私聊）。
+ * `isPerson` 与叫醒判定共用同一套（渠道无关），保证口径一致。
+ * 这里只挑出「最新一条消息」，能不能引用由调用方按信任模型决定——
+ * 先筛可信再取最新，会让「最新那条不可信」时错把一条旧话当最新（实测踩过）。
  */
 export function buildThread(
   events: readonly EventEnvelope[],
   opts: {
     isPerson: (event: EventEnvelope) => boolean;
-    isQuotable?: (event: EventEnvelope) => boolean;
   },
 ): Thread {
   let lastUser: ThreadLine | null = null;
@@ -135,9 +137,11 @@ export function buildThread(
 
     if (opts.isPerson(event)) {
       if (!lastAnyPersonAt || at >= lastAnyPersonAt) lastAnyPersonAt = at;
-      if (opts.isQuotable && !opts.isQuotable(event)) continue;
+      if (!isMessageEvent(event.type)) continue;
       const text = sanitizeQuote(event.text);
-      if (text && (!lastUser || at >= lastUser.at)) lastUser = { at, text, type: event.type, senderKey: event.senderKey };
+      if (text && (!lastUser || at >= lastUser.at)) {
+        lastUser = { at, text, type: event.type, senderKey: event.senderKey, meta: event.meta };
+      }
       continue;
     }
     if (!event.type.endsWith('.self')) continue;
