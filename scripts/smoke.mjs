@@ -1296,9 +1296,9 @@ console.log('quotes only when context may be stale:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
-  check('a quote appears after a long quiet stretch', text.includes('最后一条消息'), text);
+  check('a quote appears after a long quiet stretch', text.includes('最后一次对话'), text);
   check('the quote keeps the words but strips markers', text.includes('今天好累') && !text.includes('【害羞】') && !text.includes('<wink>'), text);
-  check('its own line is quoted too', text.includes('你上次说') && text.includes('我先去忙了'), text);
+  check('its own line is quoted too', text.includes('你说（') && text.includes('我先去忙了'), text);
   await h.world.stop();
 }
 
@@ -1314,7 +1314,7 @@ console.log('a context handoff triggers quotes even when the quiet is short:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
-  check('handoff makes the next nudge quote', text.includes('最后一条消息') && text.includes('刚才说到哪了'), text);
+  check('handoff makes the next nudge quote', text.includes('最后一次对话') && text.includes('刚才说到哪了'), text);
   await h.world.stop();
 }
 
@@ -1329,7 +1329,7 @@ console.log('a zero staleness threshold quotes every time:');
   advance(2);
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
-  check('a two minute quiet stretch already quotes', text.includes('最后一条消息') && text.includes('刚说完一句'), text);
+  check('a two minute quiet stretch already quotes', text.includes('最后一次对话') && text.includes('刚说完一句'), text);
   await h.world.stop();
 }
 
@@ -1344,7 +1344,7 @@ console.log('a poke is not a message and never gets quoted:');
   advance(2);
   h.world.tick();
   const text = String(h.pushes[0].spec.render());
-  check('the poke is not quoted as the last message', !text.includes('最后一条消息'), text);
+  check('the poke is not quoted as the last message', !text.includes('最后一次对话'), text);
   check('and it does not bring a channel line either', !text.includes('上有新的消息'), text);
   await h.world.stop();
 }
@@ -1419,8 +1419,8 @@ console.log('the prompt carries no configurable name:');
   advance(10);
   h.world.tick();
   const text = String(h.pushes[1].spec.render());
-  check('the stream capture is used for the quote', text.includes('你上次说') && text.includes('晚上见'), text);
-  check('the self quote carries the channel it went out on', /你上次说（[^）]*微信）/.test(text), text);
+  check('the stream capture is used for the quote', text.includes('你说（') && text.includes('晚上见'), text);
+  check('the self quote carries the channel it went out on', /你说（[^）]*微信）/.test(text), text);
   await h.world.stop();
 }
 
@@ -1430,17 +1430,17 @@ console.log('quote sanitising:');
   check('a pure marker quote is dropped', ctxmod.sanitizeQuote('【笑】<wink>') === '');
   check(
     'a qq envelope prefix is stripped too',
-    ctxmod.sanitizeQuote('#7 [私聊 14:17] Commedia(29F6A2): 那半个西瓜还在，吃了它？') === '那半个西瓜还在，吃了它？',
+    ctxmod.sanitizeQuote('#7 [私聊 14:17] Commedia(29F6A2): 那半个西瓜还在，吃了它？') === 'Commedia(29F6A2): 那半个西瓜还在，吃了它？',
     ctxmod.sanitizeQuote('#7 [私聊 14:17] Commedia(29F6A2): 那半个西瓜还在，吃了它？'),
   );
   check(
     'the envelope prefix is stripped',
-    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了') === '两个柠檬被开发鱼偷吃了',
+    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了') === 'o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了',
     ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了'),
   );
   const long = '一'.repeat(80);
   const cut = ctxmod.sanitizeQuote(long);
-  check('long quotes are truncated', cut.endsWith('…') && [...cut].length <= 41, String([...cut].length));
+  check('long quotes are truncated', cut.endsWith('…') && [...cut].length === ctxmod.MAX_QUOTE_CHARS + 1, String([...cut].length));
 }
 
 console.log('contextAware off falls back to the plain wake-up:');
@@ -1991,12 +1991,12 @@ console.log('facts are AND, and dates survive midnight:');
     round: 1,
     unanswered: true,
     away: { kind: 'locked' },
-    quoteUser: { at: '11-02 23:50', text: '我先睡了' },
+    exchange: { at: '11-02 23:50', channel: '微信', text: '我先睡了' },
     quoteSelf: null,
   });
   check('the away fact is present', text.includes('不在电脑前'), text);
   check('the unanswered fact is present too', text.includes('你前面说过一句'), text);
-  check('the user quote is present', text.includes('最后一条消息') && text.includes('11-02 23:50'), text);
+  check('the user quote is present', text.includes('最后一次对话') && text.includes('11-02 23:50'), text);
   check('the closing keeps every option', text.includes('工具'), text);
 
   const withSelf = nudgeText('zh', {
@@ -2217,7 +2217,7 @@ console.log('channel table: the seed file, the alias, and the silence by default
   h2.world.tick();
   const quoted = String(h2.pushes.at(-1).spec.render());
   check('once the id is listed the same words are quoted', quoted.includes('在忙吗'), quoted);
-  check('and the quote names the channel', quoted.includes('，微信）'), quoted);
+  check('and the quote names the channel', quoted.includes('微信'), quoted);
   await h2.world.stop();
 }
 
@@ -2295,7 +2295,7 @@ console.log('channel table: a whitelisted sender is quoted with its channel:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('the whitelisted sender is quoted', text.includes('今晚早点睡'), text);
-  check('the quote carries the channel', /最后一条消息（[^）]*QQ）/.test(text), text);
+  check('the quote carries the channel', /最后一次对话（[^）]*QQ[^）]*）/.test(text), text);
   check('no channel hint when the text itself is quoted', !text.includes('上有新的消息'), text);
   await h.world.stop();
 }
@@ -2348,7 +2348,7 @@ console.log('channel table: the chat window is always trusted, console never:');
   h.world.tick();
   const chat = String(h.pushes.at(-1).spec.render());
   check('the chat window is quoted without any setting', chat.includes('在气泡里说的话'), chat);
-  check('and it is named as the chat window', /最后一条消息（[^）]*对话窗口）/.test(chat), chat);
+  check('and it is named as the chat window', /最后一次对话（[^）]*对话窗口[^）]*）/.test(chat), chat);
   await h.world.stop();
 }
 
@@ -2675,7 +2675,7 @@ console.log('panel: the channel table can be edited from its page:');
   advance(30);
   h.world.tick();
   const closeBody = String(h.pushes.at(-1)?.spec.render());
-  check('a message from a listed sender is quoted under the alias', /最后一条消息（\d\d:\d\d，企鹅）：「熟人的话」/.test(closeBody), closeBody.slice(0, 200));
+  check('a message from a listed sender is quoted under the alias', /最后一次对话（企鹅，[^）]*\d\d:\d\d）：「熟人的话」/.test(closeBody), closeBody.slice(0, 200));
   const dup = await ui.invoke('channels', 'channels.save', [[{ channel: 'qq-official', alias: '微信', senders: [] }, { channel: 'clawbridge', alias: '微信', senders: [] }]]);
   check('the same alias twice is refused', dup.ok === false && dup.problems.length > 0, JSON.stringify(dup));
   check('and the good rows stay in the file', channelsOf(h).channels.length === 2, String(channelsOf(h).channels.length));
@@ -2865,6 +2865,44 @@ console.log('panel: every page paints from real server data:');
   });
   const stateText = textOf(stateRoot);
   check('state: the readable channel name is used, not the raw id', stateText.includes('对话窗口') && stateText.includes('微信') && !stateText.includes('desktop-pet') && !stateText.includes('clawbridge'), stateText.slice(0, 140).replace(/\n/g, ' '));
+}
+
+console.log('quote: the last exchange keeps who, where and when:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'clawbridge', alias: '微信', senders: ['wxid_owner'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: h.events.length + 1, type: 'clawbridge.message', ts: iso(clock), source: 'clawbridge', origin: 'external',
+    text: '[微信 09:05:00] 主人: 今晚吃什么', senderKey: 'wxid_owner',
+    meta: { conv: { kind: 'private', id: 'wxid_owner' } },
+  });
+  advance(15);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the exchange names the channel, the kind and the time', /最后一次对话（微信，私聊，09:\d\d）/.test(text), text);
+  check('the sender stays with the words', text.includes('主人: 今晚吃什么'), text);
+  await h.world.stop();
+}
+
+console.log('quote: a registered channel with an unknown sender only gives the time and the channel:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: h.events.length + 1, type: 'qq-official.message', ts: iso(clock), source: 'qq', origin: 'external',
+    text: '#3 [私聊 09:05] 陌生人(99999): 开发鱼偷吃柠檬', senderKey: '99999',
+    meta: { conv: { kind: 'private' } },
+  });
+  advance(15);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('only the time and the channel are named', /最后一次对话是 \d\d:\d\d，在 QQ 上。/.test(text), text);
+  check('and the stranger words stay out', !text.includes('偷吃柠檬'), text);
+  await h.world.stop();
 }
 
 Date.now = realNow;

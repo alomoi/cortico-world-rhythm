@@ -1760,7 +1760,8 @@ export class RhythmWorld implements World {
     const quietMinutes = Math.max(1, Math.round((now - this.lastActivitySeen) / 60_000));
 
     let unanswered = this.state.unanswered > 0;
-    let quoteUser: NudgeQuote | null = null;
+    let exchange: NudgeQuote | null = null;
+    let exchangeBare: { at: string; channel: string } | null = null;
     let quoteSelf: NudgeQuote | null = null;
 
     // 最新一条消息（任何渠道）以及它能不能进正文：引用、渠道提示、「没人说话」都用同一把尺子。
@@ -1782,23 +1783,30 @@ export class RhythmWorld implements World {
           channel: this.channelLabelFor(this.lastSaid.channel),
           answered: thread.lastUser !== null && thread.lastUser.at > this.lastSaid.at,
         }
-        : thread.lastSelf;
+        : thread.lastSelf
+          ? { ...thread.lastSelf, channel: this.channelLabelFor(channelOf(thread.lastSelf.type ?? '')) }
+          : null;
       if (said) unanswered = !said.answered;
 
       const stale = (this.handoffAt > 0 && this.lastActivitySeen <= this.handoffAt)
         || now - this.lastActivitySeen >= limits.contextStaleMinutes * 60_000;
       if (limits.contextQuotes && stale) {
-        if (newest && newestQuotable) {
-          quoteUser = {
-            at: this.quoteStamp(newest.at, now),
-            channel: this.channelLabel(newest.type ?? ''),
-            text: newest.text,
-          };
+        if (newest) {
+          const at = this.quoteStamp(newest.at, now);
+          const channel = this.channelLabel(newest.type ?? '');
+          const registered = isRegisteredChannel(channelOf(newest.type), this.channelsTable);
+          if (newestQuotable) {
+            const kind = conversationKindOf({ meta: newest.meta } as EventEnvelope);
+            exchange = { at, channel, text: newest.text, kind: kind ?? undefined };
+          } else if (registered) {
+            // 渠道登记过、只是发信人不熟：只说「什么时候、在哪个渠道」
+            exchangeBare = { at, channel };
+          }
         }
         if (said) {
           quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered };
         }
-        if (quoteUser || quoteSelf) this.handoffAt = 0;
+        if (exchange || exchangeBare || quoteSelf) this.handoffAt = 0;
       }
     }
 
@@ -1825,7 +1833,7 @@ export class RhythmWorld implements World {
       quietOnly = !registered && !ignored;
     }
     // 正文里既然提到了「微信上有新的消息」或引用了原话，就不能同时说「没有人跟你说话」。
-    if (channelHint || quoteUser) quietOnly = true;
+    if (channelHint || exchange || exchangeBare) quietOnly = true;
 
     let away: { kind: 'locked' | 'idle'; idleMinutes?: number } | null = null;
     if (limits.awayHint && presence) {
@@ -1845,7 +1853,8 @@ export class RhythmWorld implements World {
       channelHint,
       quietOnly,
       away,
-      quoteUser,
+      exchange,
+      exchangeBare,
       quoteSelf,
     });
   }

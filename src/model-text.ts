@@ -41,6 +41,8 @@ export interface NudgeQuote {
   text: string;
   /** 它说完之后有没有人接话（只对「它自己说的话」有意义）。 */
   answered?: boolean;
+  /** 会话类型：私聊 / 群聊（宿主给了才写）。 */
+  kind?: 'private' | 'group';
 }
 
 export interface NudgeLine {
@@ -60,8 +62,10 @@ export interface NudgeLine {
   channelHint?: string;
   /** 最新那条来自没登记过的渠道：消息确实来了，开头就别再说「没有人跟你说话」。 */
   quietOnly?: boolean;
-  /** 上下文可能丢失时才提供的引用（对方 / 自己）。 */
-  quoteUser?: NudgeQuote | null;
+  /** 最后一次对话里对方说的那条：渠道与发信人都可信时才给原文。 */
+  exchange?: NudgeQuote | null;
+  /** 最后一次对话只知道「什么时候、在哪个渠道」：只报这两个事实。 */
+  exchangeBare?: { at: string; channel: string } | null;
   quoteSelf?: NudgeQuote | null;
 }
 
@@ -126,15 +130,32 @@ export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
     quote.channel ? (language === 'zh' ? `${quote.at}，${quote.channel}` : `${quote.at}, ${quote.channel}`) : quote.at;
   // 锁屏与空闲互斥：锁屏只说锁屏，没锁才说空闲
   if (line.away) optional.push(awaySentence(language, line.away, user));
-  if (line.quoteUser) {
+  const kindName = (kind?: 'private' | 'group'): string => {
+    if (kind === 'private') return language === 'zh' ? '私聊' : 'private';
+    if (kind === 'group') return language === 'zh' ? '群聊' : 'group';
+    return '';
+  };
+  // 渠道、私聊/群聊、时刻三样拼一处：让它一眼看出「在哪儿、跟谁、什么时候」
+  const exchangeLabel = (quote: NudgeQuote): string => {
+    const parts = [quote.channel ?? '', kindName(quote.kind), quote.at].filter((part) => part !== '');
+    return parts.join(language === 'zh' ? '，' : ', ');
+  };
+  if (line.exchange) {
     quotes.push(language === 'zh'
-      ? `最后一条消息（${where(line.quoteUser)}）：「${line.quoteUser.text}」`
-      : `The last message (${where(line.quoteUser)}): "${line.quoteUser.text}"`);
+      ? `最后一次对话（${exchangeLabel(line.exchange)}）：「${line.exchange.text}」`
+      : `The last exchange (${exchangeLabel(line.exchange)}): "${line.exchange.text}"`);
+  } else if (line.exchangeBare) {
+    quotes.push(language === 'zh'
+      ? `最后一次对话是 ${line.exchangeBare.at}，在 ${line.exchangeBare.channel} 上。`
+      : `The last exchange was at ${line.exchangeBare.at} on ${line.exchangeBare.channel}.`);
   }
   if (line.quoteSelf) {
+    // 自己那句只在渠道和上一条不同时才重复点名，免得两行都写同一个渠道
+    const sameChannel = !!line.exchange?.channel && line.exchange.channel === line.quoteSelf.channel;
+    const selfWhere = line.quoteSelf.channel && !sameChannel ? where(line.quoteSelf) : line.quoteSelf.at;
     quotes.push(language === 'zh'
-      ? `你上次说（${where(line.quoteSelf)}）：「${line.quoteSelf.text}」${line.quoteSelf.answered ? '。' : '，还没人接话。'}`
-      : `You last said (${where(line.quoteSelf)}): "${line.quoteSelf.text}"${line.quoteSelf.answered ? '.' : ', and nobody has replied.'}`);
+      ? `你说（${selfWhere}）：「${line.quoteSelf.text}」${line.quoteSelf.answered ? '。' : '，还没人接话。'}`
+      : `You said (${selfWhere}): "${line.quoteSelf.text}"${line.quoteSelf.answered ? '.' : ', and nobody has replied.'}`);
   }
   // 事实之间是 AND：away 不会挤掉它；只有 quoteSelf 已经写明「还没人接话」时才省略这一行
   if (line.unansweredText) optional.push(line.unansweredText);

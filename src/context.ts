@@ -9,7 +9,7 @@
 import type { EventEnvelope } from 'cortico/core/types.ts';
 
 /** 引用最多保留多少个字（超出加省略号）。 */
-export const MAX_QUOTE_CHARS = 40;
+export const MAX_QUOTE_CHARS = 72;
 
 export interface ThreadLine {
   /** epoch ms。 */
@@ -45,7 +45,7 @@ const TIME_PREFIX = /^\[[\d:]{3,8}\]\s*/;
  * 去掉宿主拼出来的信封前缀：`[微信 13:44:13] o9cq80-Y…: `。
  * 只剥开头一到两对方括号，外加一个「名字:」；正文里真正的方括号不受影响。
  */
-const ENVELOPE_PREFIX = /^(?:#\d+\s*)?(?:\[[^\]\n]{0,60}\]\s*){1,2}(?:[^\s:：]{1,48}[:：]\s*)?/;
+const ENVELOPE_PREFIX = /^(?:#\d+\s*)?(?:\[[^\]\n]{0,60}\]\s*){1,2}/;
 
 /**
  * 净化一段引用：剥掉渠道标记与时间前缀，压平空白，按字符数截断。
@@ -147,7 +147,7 @@ export function buildThread(
     if (!event.type.endsWith('.self')) continue;
     const text = sanitizeQuote(selfSpeechText(event));
     if (!text) continue;
-    if (!lastSelf || at >= lastSelf.at) lastSelf = { at, text, answered: false };
+    if (!lastSelf || at >= lastSelf.at) lastSelf = { at, text, type: event.type, senderKey: event.senderKey, answered: false };
   }
 
   // 它说完之后有人接话 → 不算「没人接」；这里用全部人侧事件，不受引用筛选影响
