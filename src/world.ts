@@ -139,6 +139,8 @@ export interface RhythmOptions {
   language: () => ModelLanguage;
   /** 主人状态探测；测试可注入，缺省用本机 Windows 探测。 */
   detectPresence?: (opts?: { timeoutMs?: number; full?: boolean }) => Promise<Presence>;
+  /** 本机能不能做场景感知；测试可注入，缺省看平台。 */
+  presenceSupported?: () => boolean;
 }
 
 interface Limits {
@@ -404,6 +406,7 @@ export class RhythmWorld implements World {
     const language = this.uiLanguage;
     const limits = this.limits();
     return {
+      presenceSupported: this.presenceSupported(),
       version: pluginVersion(),
       language: language ?? 'zh',
       panels: rhythmPanels(language),
@@ -426,6 +429,7 @@ export class RhythmWorld implements World {
           locked: this.presenceCache.presence.locked,
           idleSeconds: this.presenceCache.presence.idleSeconds,
           at: new Date(this.presenceCache.at).toISOString(),
+          supported: this.presenceSupported(),
         }
         : null,
       dryRun: limits.dryRun,
@@ -1755,12 +1759,23 @@ export class RhythmWorld implements World {
   }
 
   /** 取一次主人状态：60 秒缓存，失败按 unknown；不在 Windows 上直接 unknown。 */
+  /** 场景感知只有 Windows 的探测实现；别的系统上不要试，也不要假装能用。 */
+  private presenceSupported(): boolean {
+    if (this.opts.presenceSupported) return this.opts.presenceSupported();
+    if (this.opts.detectPresence) return true;
+    return typeof process !== 'undefined' && process.platform === 'win32';
+  }
+
   private async currentPresence(): Promise<Presence> {
     const cached = this.presenceCache;
     if (cached && Date.now() - cached.at < 60_000) return cached.presence;
     if (!this.presencePending) {
-      const detect = this.opts.detectPresence
-        ?? (typeof process !== 'undefined' && process.platform === 'win32' ? detectPresence : async () => UNKNOWN_PRESENCE());
+      if (!this.presenceSupported()) {
+        // 这台机器没有探测实现：不开子进程，也不留下「探测失败」的假记录
+        this.presenceCache = null;
+        return;
+      }
+      const detect = this.opts.detectPresence ?? detectPresence;
       const full = this.limits().awayIdleProbe;
       this.presencePending = Promise.resolve()
         .then(() => detect({ timeoutMs: 2000, full }))
@@ -2131,6 +2146,7 @@ export class RhythmWorld implements World {
     const { error } = writeDiagnostics(this.opts.dataDir, {
       version: pluginVersion(),
       generatedAt: new Date(now).toISOString(),
+      presenceSupported: this.presenceSupported(),
       platform: { os: process.platform, arch: process.arch, node: process.version },
       timezone: this.opts.timezone,
       // 设置文件里的全量快照（不含聊天内容）；debug 仍在宿主配置里
@@ -2179,6 +2195,7 @@ export class RhythmWorld implements World {
       version: 1,
       version: pluginVersion(),
       generatedAt: new Date(now).toISOString(),
+      presenceSupported: this.presenceSupported(),
       debug: limits.debug,
       sleep: {
         active: sleeping,
@@ -2216,6 +2233,7 @@ export class RhythmWorld implements World {
         state: this.presenceState(this.presenceCache.presence),
         locked: this.presenceCache.presence.locked,
         idleSeconds: this.presenceCache.presence.idleSeconds,
+        supported: this.presenceSupported(),
       } : null,
       dream: {
         enabled: limits.dreamEnabled,

@@ -3693,6 +3693,26 @@ console.log('dream types: the reader can keep its own list:');
   await h.world.stop();
 }
 
+console.log('presence: the page says so when the machine cannot sense anything:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ awayDetection: true });
+  let probes = 0;
+  h.world.opts.detectPresence = async () => { probes += 1; return { locked: false, idleSeconds: 0, at: clock }; };
+  h.world.opts.presenceSupported = () => false;
+  await boot(h);
+  advance(40);
+  h.world.tick();
+  await settlePresence(h);
+  check('no probe is attempted on an unsupported machine', probes === 0, String(probes));
+  const payload = await h.world.webUi('zh').invoke('away', 'load', []);
+  check('the page is told the machine cannot sense it', payload.presenceSupported === false, JSON.stringify(payload.presenceSupported));
+  const status = payload.status ?? {};
+  check('the status keeps no presence record', status.presence === null, JSON.stringify(status.presence));
+  check('the page is called presence', rhythmPanels('zh').find((one) => one.id === 'away')?.title === '场景感知');
+  await h.world.stop();
+}
+
 Date.now = realNow;
 console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);
 process.exitCode = failures.length === 0 ? 0 : 1;

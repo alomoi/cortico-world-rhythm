@@ -75,8 +75,8 @@ const ZH: PanelText = {
     description: '夜里按概率做梦，梦由它自己写进小本本。',
   },
   away: {
-    title: '不在场',
-    description: '唤醒时探测锁屏与键鼠空闲，把「在不在电脑前」这条事实写进正文。',
+    title: '场景感知',
+    description: '唤醒时探一下电脑锁没锁、键鼠多久没动，把这个事实写进提示词。目前只有 Windows 上有效，别的系统上不会探测。',
   },
   channels: {
     title: '渠道与引用',
@@ -111,7 +111,7 @@ const EN: PanelText = {
   },
   away: {
     title: 'Presence',
-    description: 'Check the lock screen and keyboard idle time when waking it, and put that fact into the prompt.',
+    description: 'Check the lock screen and keyboard idle time when waking it, and put that fact into the prompt. Windows only; nothing is probed on other systems.',
   },
   channels: {
     title: 'Channels',

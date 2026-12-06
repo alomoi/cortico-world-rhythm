@@ -49,6 +49,8 @@ const ZH = {
   statePresenceOn: '开启',
   statePresenceIdle: '开启（探测键鼠空闲）',
   statePresenceNever: '还没探测过',
+  presenceUnsupported: '本机不支持（仅 Windows）',
+  awayUnsupported: '这台机器不是 Windows：这一页的设置不会生效。',
   statePresenceLocked: '锁屏',
   statePresenceInUse: '在用电脑',
   statePresenceUnknown: '探测失败',
@@ -148,6 +150,8 @@ const EN = {
   statePresenceOn: 'On',
   statePresenceIdle: 'On (probes keyboard and mouse idle time)',
   statePresenceNever: 'not probed yet',
+  presenceUnsupported: 'not available here (Windows only)',
+  awayUnsupported: 'This machine is not Windows: nothing on this page takes effect.',
   statePresenceLocked: 'locked',
   statePresenceInUse: 'in use',
   statePresenceUnknown: 'probe failed',
@@ -458,6 +462,9 @@ async function mountForm(ctx, panelId) {
     const problems = payload.problems ?? [];
     body.append(bar, message);
     if (problems.length) body.append(ui.msgline(`${S.problems}\n${problems.join('\n')}`, true));
+    if (panelId === 'away' && payload.presenceSupported === false) {
+      root.append(ui.msgline(S.awayUnsupported, true));
+    }
     root.append(card.el);
     paintChildren();
     paintZero();
@@ -502,7 +509,8 @@ function willingText(S, willing, settings) {
   return S.stateWillingText(count, factor.toFixed(2).replace(/\.00$/, ''));
 }
 
-function presenceText(S, presence, settings, language) {
+function presenceText(S, presence, settings, language, supported) {
+  if (supported === false) return S.presenceUnsupported;
   const idleProbe = settings.awayIdleProbe !== false;
   const head = settings.awayDetection === false ? S.statePresenceOff : idleProbe ? S.statePresenceIdle : S.statePresenceOn;
   if (settings.awayDetection === false || !presence || !presence.at) return head;
@@ -552,7 +560,7 @@ async function mountState(ctx) {
       { k: S.stateToday, v: `${today.nudges ?? 0} / ${today.cap ?? 0}` },
       { k: S.stateNext, v: plan.nextNudgeAt ? clock(plan.nextNudgeAt, ctx.language) : S.stateNextNone },
       { k: S.stateWilling, v: willingText(S, willing, settings) },
-      { k: S.statePresence, v: presenceText(S, presence, settings, ctx.language) },
+      { k: S.statePresence, v: presenceText(S, presence, settings, ctx.language, payload.presenceSupported) },
       { k: S.stateDream, v: dreamText(S, dream) },
       // 对话窗口永远可信、固定写在最前面；其余只列渠道表里登记过的。
       { k: S.stateChannels, v: [S.stateChannelsChatWindow, ...(status.speak?.trusted ?? [])].join(', ') || S.stateChannelsNone },
