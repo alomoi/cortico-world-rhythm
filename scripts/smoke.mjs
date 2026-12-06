@@ -186,6 +186,15 @@ function writeChannels(h, rows) {
   writeFileSync(file, JSON.stringify({ version: 1, _note: '', channels: rows }, null, 2));
 }
 
+/**
+ * 让桌宠“已经在某个渠道说过一句”。引用以它自己说的话为锚点，
+ * 所以要验引用的用例都先把这句补上（开机从 state.json 恢复同一分字段）。
+ */
+function saidOn(h, channel, text, atMs = clock) {
+  h.world.lastSaid = { at: atMs, text, channel };
+  h.world.state.lastSaid = { at: atMs, text, channel };
+}
+
 /** 读运行时落盘的渠道表。 */
 function channelsOf(h) {
   return JSON.parse(readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'channels.json'), 'utf8'));
@@ -1496,6 +1505,7 @@ console.log('the prompt carries no configurable name:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'clawbridge', alias: '微信', senders: [] }]);
   await boot(h);
   advance(15);
   h.world.tick();
@@ -1506,7 +1516,83 @@ console.log('the prompt carries no configurable name:');
   h.world.tick();
   const text = String(h.pushes[1].spec.render());
   check('the stream capture is used for the quote', text.includes('] 你说') && text.includes('晚上见'), text);
-  check('the self quote carries the channel it went out on', /你说（[^）]*微信）/.test(text), text);
+  check('the channel is named once, by the exchange line', text.includes('最后一次对话在微信') && !/你说（[^）]*微信）/.test(text), text);
+  await h.world.stop();
+}
+
+console.log('quote: the anchor is what it said, and the line before it:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq-official.message', ts: new Date(clock).toISOString(), source: 'qq', origin: 'external',
+    text: '\u4f60\u5728\u5417', senderKey: '10001', meta: { conv: { kind: 'private', id: '10001' } },
+  });
+  advance(1);
+  saidOn(h, 'qq-official', '\u5728\u7684\uff0c\u600e\u4e48\u4e86', clock);
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('a trusted id quotes the person line and its own reply', text.includes('\u4f60\u5728\u5417') && text.includes('\u5728\u7684\uff0c\u600e\u4e48\u4e86'), text);
+  check('the person line comes first', text.indexOf('\u4f60\u5728\u5417') < text.indexOf('\u4f60\u8bf4'), text);
+  await h.world.stop();
+}
+
+console.log('quote: no ids means the channel name and its own line only:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: [] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq-official.message', ts: new Date(clock).toISOString(), source: 'qq', origin: 'external',
+    text: '\u8fd9\u4e2a\u4e1c\u897f\u4fee\u597d\u4e86\u5417', senderKey: '10001', meta: { conv: { kind: 'private', id: '10001' } },
+  });
+  advance(1);
+  saidOn(h, 'qq-official', '\u8fd8\u5728\u641e', clock);
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the channel is named but the person text stays out', text.includes('\u6700\u540e\u4e00\u6b21\u5bf9\u8bdd\u5728QQ') && !text.includes('\u8fd9\u4e2a\u4e1c\u897f\u4fee\u597d\u4e86\u5417'), text);
+  check('its own line is still quoted', text.includes('\u8fd8\u5728\u641e'), text);
+  await h.world.stop();
+}
+
+console.log('quote: a channel nobody listed stays silent, but its own words do not:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'telegram.message', ts: new Date(clock).toISOString(), source: 'telegram', origin: 'external',
+    text: '\u8fd9\u662f\u964c\u751f\u4eba\u7684\u8bdd', senderKey: '42',
+  });
+  advance(1);
+  saidOn(h, 'telegram', '\u5f85\u4f1a\u513f\u56de\u4f60', clock);
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('an unlisted channel is never named', !text.includes('\u6700\u540e\u4e00\u6b21\u5bf9\u8bdd'), text);
+  check('and the stranger text stays out', !text.includes('\u8fd9\u662f\u964c\u751f\u4eba\u7684\u8bdd'), text);
+  check('only the unanswered fact is left', text.includes('\u4f60\u524d\u9762\u8bf4\u8fc7\u4e00\u53e5'), text);
+  await h.world.stop();
+}
+
+console.log('quote: the chat window needs no settings at all:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  await boot(h);
+  addEvent(h, 'desktop-pet.message');
+  h.events[h.events.length - 1].text = '\u4eca\u5929\u7d2f\u6b7b\u4e86';
+  advance(1);
+  saidOn(h, 'desktop-pet', '\u90a3\u5148\u6b47\u4f1a', clock);
+  advance(20);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the chat window quotes without any table row', text.includes('\u4eca\u5929\u7d2f\u6b7b\u4e86') && text.includes('\u90a3\u5148\u6b47\u4f1a'), text);
   await h.world.stop();
 }
 
@@ -2286,9 +2372,9 @@ console.log('channel table: the seed file, the alias, and the silence by default
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('the bridge name comes from the built-in labels', text.includes('微信'), text);
+  check('an unregistered bridge is not named at all', !text.includes('微信') && !text.includes('最后一次对话'), text);
   check('but its words are not quoted before anyone is trusted', !text.includes('在忙吗'), text);
-  check('the body only says where the message is', text.includes('最后一次对话在微信'), text);
+  check('and no channel line is written either', !text.includes('最后一次对话在'), text);
   await h.world.stop();
 
   // 把主人的账号 id 填进渠道表之后，同一句话就可以引用了
@@ -2328,9 +2414,10 @@ console.log('channel table: the official QQ plugin calls itself qq-official:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: [] }]);
   await boot(h);
   const table = channelsOf(h);
-  check('the official QQ plugin needs no table row to be named', table.channels.length === 0, JSON.stringify(table.channels));
+  check('a registered channel keeps its alias', table.channels[0]?.alias === 'QQ', JSON.stringify(table.channels));
   advance(15);
   h.world.tick();
   h.events.push({
@@ -2349,6 +2436,7 @@ console.log('channel table: an unknown channel only gets a hint:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: [] }]);
   await boot(h);
   advance(15);
   h.world.tick();
@@ -2474,7 +2562,7 @@ console.log('channel table: a channel it never heard of stays silent:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('a channel nobody listed is named but never quoted', text.includes('最后一次对话在') && !text.includes('陌生人发来的弹幕'), text);
+  check('a channel nobody listed is never named', !text.includes('最后一次对话') && !text.includes('陌生人发来的弹幕'), text);
   check('and its words are not quoted', !text.includes('陌生人发来的弹幕'), text);
   check('the opening only reports quiet', text.includes('安静了约') && !text.includes('没有人跟你说话'), text);
 
@@ -2515,7 +2603,7 @@ console.log('channel table: a broken file loses the user rows:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('a whitelisted sender is not quoted while the file is broken', !text.includes('白名单里的人说的话'), text);
-  check('a channel the broken file lost is still named, never quoted', text.includes('最后一次对话在') && !text.includes('白名单里的人说的话'), text);
+  check('a channel the broken file lost is never named', !text.includes('最后一次对话') && !text.includes('白名单里的人说的话'), text);
   check('and the opening does not claim nobody is talking', !text.includes('没有人跟你说话'), text);
   await h.world.stop();
   check('the broken file is left alone for the user to fix', readFileSync(file, 'utf8') === '{ not json');
@@ -3386,6 +3474,7 @@ console.log('stream: its words survive the call_id/item_id split:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'clawbridge', alias: '微信', senders: [] }]);
   await boot(h);
   h.events.push({
     cursor: 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(), source: 'clawbridge',
@@ -3607,6 +3696,7 @@ console.log('restart: its last words are remembered from the event store:');
 {
   at('2026-11-02T09:00:00+08:00');
   const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'clawbridge', alias: '微信', senders: [] }]);
   h.events.push({
     cursor: 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(), source: 'clawbridge',
     origin: 'external', text: '在吗',

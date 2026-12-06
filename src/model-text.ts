@@ -72,7 +72,7 @@ export interface NudgeLine {
 }
 
 /** 正文上限（字符数）；超了先丢引用。 */
-const MAX_BODY_CHARS = 320;
+const MAX_BODY_CHARS = 440;
 
 /**
  * 唯一的收尾句：每次都保留「说话 / 用工具 / 结束」三个选项。

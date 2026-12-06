@@ -56,12 +56,15 @@ import {
   channelOf,
   channelOfTool,
   channelsPath,
+  CONVERSATION_CHANNEL,
   IGNORED_CHANNELS,
   isRegisteredChannel,
   loadChannels,
   quoteAllowed,
   saveChannels,
   senderHintOf,
+  senderOf,
+  type ChannelRow,
   type ChannelTable,
 } from './channels.ts';
 import { awaySentence, nudgeText, type ModelLanguage, type NudgeQuote } from './model-text.ts';
@@ -1986,6 +1989,34 @@ export class RhythmWorld implements World {
   }
 
   /**
+   * 渠道表里对应的那一行。插件之间前缀不一定一致（工具名 `wechat_send` 对应事件前缀 `wechat-claw`），
+   * 所以除了精确匹配，还允许两边差一个连字符后缀。
+   */
+  private rowFor(channel: string): ChannelRow | undefined {
+    const exact = this.channelsTable.channels.find((entry) => entry.channel === channel);
+    if (exact) return exact;
+    return this.channelsTable.channels.find((entry) => channel.startsWith(`${entry.channel}-`)
+      || entry.channel.startsWith(`${channel}-`));
+  }
+
+  /** 同一渠道里、某一刻之前最后一句人话（对应「它那句 + 它前面那句人话」）。 */
+  private personLineIn(channel: string, atOrBefore: number):
+    { at: number; text: string; kind?: 'private' | 'group'; senderKey?: string } | null {
+    let found: { at: number; text: string; kind?: 'private' | 'group'; senderKey?: string } | null = null;
+    for (const event of this.storeEvents()) {
+      if (!this.isPersonActivity(event)) continue;
+      if (channelOf(event.type) !== channel) continue;
+      const at = Date.parse(String(event.ts ?? ''));
+      if (!Number.isFinite(at) || at > atOrBefore) continue;
+      if (found && found.at >= at) continue;
+      const text = sanitizeQuote(String(event.text ?? ''));
+      if (!text) continue;
+      found = { at, text, senderKey: event.senderKey, kind: conversationKindOf(event) ?? undefined };
+    }
+    return found;
+  }
+
+  /**
    * 拼出唤醒正文：默认只给事实；只有在「上下文可能丢了」（交接后、或安静超过阈值）且允许时，
    * 才带一两句净化过的原话引用。
    */
@@ -2010,53 +2041,88 @@ export class RhythmWorld implements World {
       ? this.canQuote({ type: newest.type ?? '', senderKey: newest.senderKey, meta: newest.meta })
       : false;
 
-    if (limits.contextAware) {
-      // 流里抓到的「它刚说的话」比 self 事件更新时优先用它（覆盖微信这类渠道）
-      const said = this.lastSaid && (!thread.lastSelf || this.lastSaid.at > thread.lastSelf.at)
+    // 锚点：它自己最后一次说话。引用永远是「它那句 + 同一渠道里它前面那句人话」成对出现，
+    // 而不是「最新那条消息」——按最新那条走会把别的话题拼进来。
+    const saidRaw: { at: number; text: string; channel: string; answered: boolean } | null =
+      this.lastSaid && (!thread.lastSelf || this.lastSaid.at > thread.lastSelf.at)
         ? {
           at: this.lastSaid.at,
           text: this.lastSaid.text,
-          channel: this.channelLabelFor(this.lastSaid.channel),
-          answered: thread.lastUser !== null && thread.lastUser.at > this.lastSaid.at,
+          channel: channelOf(this.lastSaid.channel),
+          answered: newest !== null && newest.at > this.lastSaid.at,
         }
         : thread.lastSelf && (!newest || thread.lastSelf.at >= newest.at)
-          // 事件库只回放得出「桌宠对话窗口」里的话。若它比最新那条人侧消息还旧，
-          // 说明重启之后另一条渠道上说过什么已经不知道了——宁可这一句不写，也不拿旧话冒充最近一句。
-          ? { ...thread.lastSelf, channel: this.channelLabelFor(channelOf(thread.lastSelf.type ?? '')) }
+          ? {
+            at: thread.lastSelf.at,
+            text: thread.lastSelf.text,
+            channel: channelOf(thread.lastSelf.type ?? ''),
+            answered: newest !== null && newest.at > thread.lastSelf.at,
+          }
           : null;
-      if (said) unanswered = !said.answered;
+    // 只有在“会带上上下文事实”时才用它自己那句改写“有没有人接”；开关关了就保持原样。
+    if (saidRaw && limits.contextAware) unanswered = !saidRaw.answered;
 
+    if (limits.contextAware && saidRaw) {
+      const channelId = saidRaw.channel;
+      const label = this.channelLabelFor(channelId);
+      const row = this.rowFor(channelId);
+      const chatWindow = channelId === CONVERSATION_CHANNEL;
+      const ignored = IGNORED_CHANNELS.includes(channelId);
+      // 没登记过的渠道一概不提；只在它说过话没人接时留一句平儒事实。
+      const named = !ignored && (chatWindow || !!row);
+      if (named) {
+        const personLine = this.personLineIn(channelId, saidRaw.at);
+        // 发信人只认宿主给的 senderKey；对话窗口默认完全可信。
+        const trustedPerson = !!personLine && (
+          chatWindow
+          || (!!row && row.senders.length > 0
+            && row.senders.includes(senderOf({ type: `${channelId}.message`, senderKey: personLine.senderKey })))
+        );
+        const stale = (this.handoffAt > 0 && this.lastActivitySeen <= this.handoffAt)
+          || now - this.lastActivitySeen >= limits.contextStaleMinutes * 60_000;
+        if (limits.contextQuotes && stale) {
+          anchorAt = saidRaw.at;
+          const selfAt = this.quoteStamp(saidRaw.at, now);
+          const kind = personLine?.kind;
+          const personText = personLine && kind !== 'group' ? personLine.text : '';
+          if (trustedPerson && personText) {
+            exchange = { at: this.quoteStamp(personLine.at, now), channel: label, text: personText, kind };
+          } else {
+            // 登记过但没填 id / 没对上 id：只点渠道名，不带对方原话
+            exchangeBare = { at: selfAt, channel: label, kind };
+          }
+          quoteSelf = { at: selfAt, text: saidRaw.text, channel: label, answered: saidRaw.answered || !!exchange };
+          this.handoffAt = 0;
+        }
+      }
+      this.diag('引用', {
+        said: { at: this.quoteStamp(saidRaw.at, now), channel: label },
+        named,
+        quoted: !!exchange,
+        bare: !!exchangeBare,
+        self: !!quoteSelf,
+        newest: newest ? { at: this.quoteStamp(newest.at, now), type: newest.type } : null,
+      });
+    } else if (limits.contextAware && newest) {
+      // 它还没开口过：只能引对方那句（不带自己那行）；渠道可不可信的尺子与下面的提示一致。
+      const quoteChannel = channelOf(newest.type ?? '');
+      const quoteRow = this.rowFor(quoteChannel);
+      const quoteWindow = quoteChannel === CONVERSATION_CHANNEL;
+      const quotable = this.canQuote({ type: newest.type ?? '', senderKey: newest.senderKey, meta: newest.meta });
       const stale = (this.handoffAt > 0 && this.lastActivitySeen <= this.handoffAt)
         || now - this.lastActivitySeen >= limits.contextStaleMinutes * 60_000;
-      if (limits.contextQuotes && stale) {
-        // 引用的对象永远是最新那条消息：它自己那句话只作补充，不能把更新的消息挤掉
-        const target = newest;
-        if (target) {
-          anchorAt = target.at;
-          const at = this.quoteStamp(target.at, now);
-          const channel = this.channelLabel(target.type ?? '');
-          const quotable = this.canQuote({ type: target.type ?? '', senderKey: target.senderKey, meta: target.meta });
-          const registered = isRegisteredChannel(channelOf(target.type ?? ''), this.channelsTable);
-          const kind = conversationKindOf({ meta: target.meta } as EventEnvelope) ?? undefined;
-          if (quotable) {
-            exchange = { at, channel, text: target.text, kind };
-          } else if (registered) {
-            // 渠道登记过、只是发信人不熟：只说「什么时候、在哪个渠道」
-            exchangeBare = { at, channel, kind };
-          }
-        }
-        // 自己那句只在「它确实回过这一条」时才跟上，免得把旧话题拼到新消息后面
-        if (said && (!newest || said.at >= newest.at)) {
-          // 已经把对方那句摆出来了，后面再说「还没人接话」会自相矛盾
-          quoteSelf = { at: this.quoteStamp(said.at, now), text: said.text, channel: said.channel, answered: said.answered || !!exchange };
-        }
-        this.diag('引用', {
-          newest: newest ? { at: this.quoteStamp(newest.at, now), type: newest.type } : null,
-          said: said ? { at: this.quoteStamp(said.at, now), channel: said.channel } : null,
-          quoted: !!exchange, bare: !!exchangeBare, self: !!quoteSelf,
-        });
-        if (exchange || exchangeBare || quoteSelf) this.handoffAt = 0;
+      if (limits.contextQuotes && stale && !IGNORED_CHANNELS.includes(quoteChannel) && (quoteWindow || !!quoteRow)) {
+        anchorAt = newest.at;
+        const at = this.quoteStamp(newest.at, now);
+        const channel = this.channelLabel(newest.type ?? '');
+        const kind = conversationKindOf({ meta: newest.meta } as EventEnvelope) ?? undefined;
+        if (quotable) exchange = { at, channel, text: newest.text, kind };
+        else exchangeBare = { at, channel, kind };
+        if (exchange || exchangeBare) this.handoffAt = 0;
       }
+    
+
+
     }
 
     const user = this.personLabel();
@@ -2078,7 +2144,7 @@ export class RhythmWorld implements World {
       const registered = isRegisteredChannel(channel, this.channelsTable);
       const ignored = IGNORED_CHANNELS.includes(channel);
       // 没登记的渠道也可以点名：只说「哪个渠道有消息」，不带原文，不涉及信任。
-      if (limits.contextAware && !ignored && !newestQuotable) {
+      if (limits.contextAware && registered && !ignored && !newestQuotable) {
         channelHint = this.channelLabel(newest.type);
         hintKind = conversationKindOf({ meta: newest.meta } as EventEnvelope) ?? undefined;
       }
