@@ -2955,6 +2955,10 @@ console.log('panel: every page paints from real server data:');
   });
   check('a zero quiet timer says it is off', zeroTexts.includes('已关闭'), zeroTexts.join('|'));
   check('a zero daily cap says there is no cap', zeroTexts.includes('不限'), zeroTexts.join('|'));
+  const dimmed = (node, hit) => { hit(node); for (const child of node.children ?? []) if (child && typeof child === 'object') dimmed(child, hit); };
+  let dimCount = 0;
+  dimmed(zeroRoot, (node) => { if (node?.classList?.contains?.('rhythm-row-off')) dimCount += 1; });
+  check('a zero setting is not greyed out', dimCount === 0, String(dimCount));
   await zeroShell.world.stop();
 }
 

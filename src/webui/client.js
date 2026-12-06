@@ -321,7 +321,7 @@ async function mountForm(ctx, panelId) {
   }
 
   /** 意愿开着时次数项不参与判定：灰掉、显示 0。关掉意愿时把记住的数字填回去。 */
-  /** 数字归零就是关掉的项目：目标挂一个「已关闭 / 不限 / 不浮动」的小标签，行也跟着变淡。 */
+  /** 数字归零就是关掉的项目：目标挂一个「已关闭 / 不限 / 不浮动」的小标签。归零是一种选择，不是不能用，所以不灰。 */
   function paintZero() {
     for (const entry of zeroRows) {
       if (entry.key === 'maxRounds') continue;
@@ -329,7 +329,6 @@ async function mountForm(ctx, panelId) {
       const label = entry.field.zeroLabel === 'off' ? S.zeroOff : entry.field.zeroLabel === 'flat' ? S.zeroFlat : S.zeroUnlimited;
       entry.mark.textContent = zero ? label : '';
       entry.mark.style.display = zero ? '' : 'none';
-      entry.wrap.classList.toggle('rhythm-row-off', zero);
     }
   }
 
@@ -344,7 +343,7 @@ async function mountForm(ctx, panelId) {
     if (!maxRoundsInput || !maxRoundsRow) return;
     const off = Boolean(willingnessBox?.checked);
     maxRoundsInput.disabled = off;
-    maxRoundsRow.classList.toggle('rhythm-row-off', off || isZeroValue(maxRoundsInput));
+    maxRoundsRow.classList.toggle('rhythm-row-off', off);
   }
 
   function syncRoundsFromWillingness() {
