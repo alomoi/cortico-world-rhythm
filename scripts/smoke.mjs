@@ -2802,6 +2802,8 @@ console.log('panel: dependent settings point at their switch:');
     'awayDetection>awayIdleMinutes',
     'awayDetection>awayIdleProbe',
     'awayDetection>pauseWhenLocked',
+    'contextAware>contextQuotes',
+    'contextAware>contextStaleMinutes',
     'dreamEnabled>dreamAfterMinutes',
     'dreamEnabled>dreamChance',
     'dreamEnabled>dreamMaxPerNight',
@@ -3103,6 +3105,11 @@ console.log('panel: every page paints from real server data:');
   const channelsText = await channelsPage;
   check('channels: the seed rows show up with their labels', channelsText.includes('微信') && channelsText.includes('QQ'), channelsText.slice(0, 80).replace(/\n/g, ' '));
   check('channels: the trust rules are spelled out', /对话窗口/.test(channelsText) && /id/.test(channelsText));
+  check(
+    'channels: the quotation settings are drawn under the table',
+    channelsText.includes('唤醒时带上最近对话的事实') && channelsText.includes('多久算「上下文可能丢了」'),
+    channelsText.slice(-160).replace(/\\n/g, ' '),
+  );
 
   h.world.channelPrefixes.add('clawbridge');
   h.world.channelPrefixes.add('desktop-pet');
@@ -3710,6 +3717,21 @@ console.log('presence: the page says so when the machine cannot sense anything:'
   const status = payload.status ?? {};
   check('the status keeps no presence record', status.presence === null, JSON.stringify(status.presence));
   check('the page is called presence', rhythmPanels('zh').find((one) => one.id === 'away')?.title === '场景感知');
+  await h.world.stop();
+}
+
+console.log('panel: quotes and context sit with the channels:');
+{
+  const h = harness({ contextAware: true, contextQuotes: true, contextStaleMinutes: 0 });
+  await boot(h);
+  const payload = await h.world.webUi('zh').invoke('channels', 'load', []);
+  const page = (payload.panels ?? []).find((one) => one.id === 'channels');
+  const keys = (page?.fields ?? []).map((field) => field.key);
+  check('the channels page carries the quotation settings', keys.join(',') === 'contextAware,contextQuotes,contextStaleMinutes', keys.join(','));
+  check('and two of them hang off the context switch', (page?.fields ?? []).filter((field) => field.dependsOn === 'contextAware').length === 2);
+  const advanced = (payload.panels ?? []).find((one) => one.id === 'advanced');
+  const left = (advanced?.fields ?? []).filter((field) => ['contextAware', 'contextQuotes', 'contextStaleMinutes'].includes(field.key));
+  check('the advanced page no longer carries them', left.length === 0, left.map((field) => field.key).join(','));
   await h.world.stop();
 }
 

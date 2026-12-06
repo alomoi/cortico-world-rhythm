@@ -74,6 +74,8 @@ const ZH = {
   stateChannelsNone: '不在渠道表里',
   stateSleepWindow: '睡眠时段',
   // 渠道页
+  quoteSection: '引用与上下文',
+  quoteSectionDesc: '唤醒时要不要带上最近对话的事实，以及什么时候把原话引进来。',
   channelsTrust: '谁说的话可以引用',
     channelsTrustBody: [
     '对话窗口里的对话永远可以引用——那句话本来就在上下文中。',
@@ -174,6 +176,8 @@ const EN = {
   stateChannelsChatWindow: 'desktop chat window',
   stateChannelsNone: 'nothing else registered',
   stateSleepWindow: 'Sleep window',
+  quoteSection: 'Quotes & context',
+  quoteSectionDesc: 'Whether a wake-up carries what was said lately, and when the exact words come along.',
   channelsTrust: 'Whose words may be quoted',
     channelsTrustBody: [
     'Messages in the chat window are always quotable: they are already in context.',
@@ -238,7 +242,9 @@ function clock(iso, language) {
 }
 
 /** 所有「表单页」共用：读快照 → 按字段描述画控件 → 保存 / 恢复默认值。 */
-async function mountForm(ctx, panelId) {
+async function mountForm(ctx, panelId, options = {}) {
+  /** append = 这一页已经画了自己的东西（渠道表），设置只往后接一块。 */
+  const appendMode = options.append === true;
   const { ui, root } = ctx;
   const S = String(ctx.language ?? '').startsWith('zh') ? ZH : EN;
   let payload = null;
@@ -369,7 +375,7 @@ async function mountForm(ctx, panelId) {
     readers = [];
     childRows = [];
     zeroRows = [];
-    root.replaceChildren();
+    if (!appendMode) root.replaceChildren();
     if (!panel) {
       root.append(ui.msgline(`${S.failed}: ${panelId}`, true));
       return;
@@ -377,7 +383,7 @@ async function mountForm(ctx, panelId) {
     const values = payload.settings ?? {};
     const stored = Number(values.maxRoundsBackup);
     if (Number.isFinite(stored) && stored > 0) roundsBackup = Math.floor(stored);
-    const card = ui.sheet({ title: panel.title, desc: panel.description });
+    const card = ui.sheet({ title: appendMode ? S.quoteSection : panel.title, desc: appendMode ? S.quoteSectionDesc : panel.description });
     const body = card.body;
 
     for (const field of panel.fields) {
@@ -726,6 +732,10 @@ async function mountChannels(ctx) {
     bar.append(addButton, saveButton);
     card.body.append(bar, message);
     root.append(card.el);
+
+    // 渠道表下面接上「引用与上下文」那几项：它们讲的是同一件事。
+    const page = (payload.panels ?? []).find((entry) => entry.id === 'channels');
+    if ((page?.fields ?? []).length > 0) await mountForm(ctx, 'channels', { append: true });
   }
 
   await load();

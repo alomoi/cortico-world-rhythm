@@ -220,9 +220,6 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   /** 高级：影子模式、引用、说话工具识别、旧版兼容。渠道别名留在这里，因为三格表已经能改名。 */
   const advanced: PanelField[] = [
     bool('dryRun', t.dryRunTitle, t.dryRunDescription),
-    bool('contextAware', t.contextAwareTitle, t.contextAwareDescription),
-    bool('contextQuotes', t.contextQuotesTitle, t.contextQuotesDescription),
-    num('contextStaleMinutes', t.contextStaleTitle, t.contextStaleDescription, 0, 1440, { unit: 'min' }),
     bool('verifySpeakReceipts', t.verifyReceiptsTitle, t.verifyReceiptsDescription),
     text('speakTools', t.speakToolsTitle, t.speakToolsDescription, 'qq_send, clawbridge_send'),
     text('speakIgnore', t.speakIgnoreTitle, t.speakIgnoreDescription, 'minecraft_say'),
@@ -232,13 +229,20 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     text('channelAliases', t.channelAliasesTitle, t.channelAliasesDescription, 'clawbridge=微信, qq=QQ'),
   ];
 
+  /** 对话带来的那几项：带不带事实、什么时候引原话、多久算陈旧。和渠道表同一页。 */
+  const quote: PanelField[] = [
+    bool('contextAware', t.contextAwareTitle, t.contextAwareDescription),
+    bool('contextQuotes', t.contextQuotesTitle, t.contextQuotesDescription, { child: true, dependsOn: 'contextAware' }),
+    num('contextStaleMinutes', t.contextStaleTitle, t.contextStaleDescription, 0, 1440, { unit: 'min', child: true, dependsOn: 'contextAware' }),
+  ];
+
   return [
     { id: 'state', ...s.state, fields: [] },
     { id: 'nudge', ...s.nudge, fields: nudge },
     { id: 'sleep', ...s.sleep, fields: sleep },
     { id: 'dream', ...s.dream, fields: dream },
     { id: 'away', ...s.away, fields: away },
-    { id: 'channels', ...s.channels, fields: [] },
+    { id: 'channels', ...s.channels, fields: quote },
     { id: 'text', ...s.text, fields: [] },
     { id: 'advanced', ...s.advanced, fields: advanced },
   ];
