@@ -56,7 +56,7 @@ import { awaySentence, nudgeText, type ModelLanguage, type NudgeQuote } from './
 import { detectPresence, UNKNOWN_PRESENCE, type Presence } from './presence.ts';
 import { appendDebugLine, pluginVersion, writeDiagnostics } from './diagnostics.ts';
 import { loadState, localDayKey, saveState, stateFilePath, writeJsonAtomic, type RhythmState } from './state.ts';
-import { loadSettings, saveSettings, settingsPath, SETTINGS_DEFAULTS, type RhythmSettings } from './settings.ts';
+import { loadSettings, parseDreamTypes, saveSettings, settingsPath, SETTINGS_DEFAULTS, type RhythmSettings } from './settings.ts';
 import { rhythmPanels } from './panel-model.ts';
 import { uiText, type LampInfo } from './ui-text.ts';
 import { formatClock, matchWindow, minutesOfDay, minutesUntilWindowEnd, parseWindowList, type ClockWindow } from './windows.ts';
@@ -1420,7 +1420,8 @@ export class RhythmWorld implements World {
     const span = Math.max(1, latest - earliest);
     const targetMinute = earliest + Math.floor(random() * span);
     const delta = ((targetMinute - nowMinute) + 1440) % 1440;
-    const types = this.readMessages()[this.opts.language()].dreamTypes;
+    const custom = parseDreamTypes(this.settings.dreamTypes).types;
+    const types = custom.length > 0 ? custom : this.readMessages()[this.opts.language()].dreamTypes;
     const rawType = types[Math.min(types.length - 1, Math.floor(random() * types.length))] ?? '梦';
     const type = fillTemplate(rawType, { user: this.personLabel() });
     this.state.sleep.dreamPlan = { at: now + delta * 60_000, type };

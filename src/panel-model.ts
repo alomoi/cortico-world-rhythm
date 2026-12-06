@@ -8,6 +8,7 @@
  */
 import type { Language } from 'cortico/core/language.ts';
 import type { RhythmSettings } from './settings.ts';
+import { DEFAULT_MESSAGES } from './messages.ts';
 import { uiText } from './ui-text.ts';
 
 /** 控件类型；够用就好，不为个别项引入新控件。 */
@@ -203,6 +204,7 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'dreamEnabled', zeroLabel: 'off' }),
     num('dreamAfterMinutes', t.dreamAfterTitle, t.dreamAfterDescription, 0, 600, { unit: 'min', child: true, dependsOn: 'dreamEnabled' }),
     num('dreamMaxPerNight', t.dreamMaxTitle, t.dreamMaxDescription, 1, 5, { child: true, dependsOn: 'dreamEnabled' }),
+    text('dreamTypes', t.dreamTypesTitle, `${t.dreamTypesDescription} ${DEFAULT_MESSAGES[language].dreamTypes.join(language === 'zh' ? '、' : ', ')}`),
     text('dreamDiary', t.dreamDiaryTitle, t.dreamDiaryDescription, 'partner/dreams.md'),
   ];
 

@@ -83,6 +83,8 @@ export interface RhythmSettings {
   dreamAfterMinutes: number;
   /** 一夜最多几次梦。 */
   dreamMaxPerNight: number;
+  /** 自定义梦境类型词，逗号分隔；留空则用 messages.json 里的（缺省内置）。 */
+  dreamTypes: string;
   /** 梦的小本本路径（相对 Coo 的工作区）；留空则不提示。 */
   dreamDiary: string;
   /** 只用旧白名单判断「有人回来了」。 */
@@ -130,6 +132,7 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   dreamChance: 0.3,
   dreamAfterMinutes: 60,
   dreamMaxPerNight: 1,
+  dreamTypes: '',
   dreamDiary: 'partner/dreams.md',
   knownChannelsOnly: false,
   activityIgnore: '',
@@ -143,6 +146,30 @@ const NOTE =
 /** 文件位置：`<dataDir>/rhythm/settings.json`。 */
 export function settingsPath(dataDir: string): string {
   return join(dataDir, 'rhythm', 'settings.json');
+}
+
+/** 一个梦只带一个类型词，太长了正文里放不下；数量也得有个头。 */
+export const MAX_DREAM_TYPES = 20;
+export const MAX_DREAM_TYPE_CHARS = 16;
+
+/**
+ * 解析用户填的梦境类型词：中英文逗号、顿号都算分隔，空项丢掉，重复的只留第一个。
+ * 超长或超量的词不进入结果，但不让设置整体失效——下面的校验会把它当成一条 problem 报出来。
+ */
+export function parseDreamTypes(raw: string): { types: string[]; tooLong: string[]; tooMany: boolean } {
+  const parts = raw.split(/[,\uff0c\u3001]/).map((one) => one.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const types: string[] = [];
+  const tooLong: string[] = [];
+  for (const part of parts) {
+    if (part.length > MAX_DREAM_TYPE_CHARS) {
+      tooLong.push(part);
+      continue;
+    }
+    if (types.includes(part)) continue;
+    if (types.length >= MAX_DREAM_TYPES) break;
+    types.push(part);
+  }
+  return { types, tooLong, tooMany: parts.length > MAX_DREAM_TYPES };
 }
 
 const NUMBER_KEYS = new Set<keyof RhythmSettings>([
@@ -165,6 +192,7 @@ const TEXT_LIMIT: Partial<Record<keyof RhythmSettings, number>> = {
   speakIgnore: 400,
   channelAliases: 400,
   dreamDiary: 200,
+  dreamTypes: 320,
   activityIgnore: 400,
 };
 
@@ -206,6 +234,11 @@ export function normalizeSettings(raw: unknown): { settings: RhythmSettings; pro
     }
     // @ts-expect-error 逐键写入，类型由上面的键分组保证
     settings[key] = picked.value;
+  }
+  if (settings.dreamTypes) {
+    const parsed = parseDreamTypes(settings.dreamTypes);
+    if (parsed.tooMany) problems.push(`dreamTypes has more than ${MAX_DREAM_TYPES} entries`);
+    for (const one of parsed.tooLong) problems.push(`dreamTypes entry is longer than ${MAX_DREAM_TYPE_CHARS} characters: ${one.slice(0, 40)}`);
   }
   return { settings, problems, unknown };
 }

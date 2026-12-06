@@ -112,6 +112,8 @@ export interface RhythmUi {
   dreamAfterDescription: string;
   dreamMaxTitle: string;
   dreamMaxDescription: string;
+  dreamTypesDescription: string;
+  dreamTypesTitle: string;
   dreamDiaryTitle: string;
   dreamDiaryDescription: string;
   dryRunTitle: string;
@@ -213,6 +215,8 @@ const zh: RhythmUi = {
   dreamAfterDescription: '至少睡这么多分钟、且没被打扰，才安排梦。缺省 60 分钟。',
   dreamMaxTitle: '一夜最多几次梦',
   dreamMaxDescription: '缺省 1 次。',
+  dreamTypesTitle: '做梦的类型词（可自己加）',
+  dreamTypesDescription: '用逗号分隔（中英文逗号、顿号都行）；最多 20 种，每种最多 16 个字。留空就用下面这些内置的：',
   dreamDiaryTitle: '梦的小本本',
   dreamDiaryDescription: '提示桌宠把梦记到这个 Markdown（相对桌宠的工作区，默认 partner/dreams.md）；留空则不提示桌宠记。',
   awayIdleProbeTitle: '额外探测键鼠空闲（会编译代码）',
@@ -330,6 +334,8 @@ const en: RhythmUi = {
   dreamAfterDescription: 'Only after this much uninterrupted sleep. 60 by default.',
   dreamMaxTitle: 'Dreams per night at most',
   dreamMaxDescription: '1 by default.',
+  dreamTypesTitle: 'Dream types you can edit',
+  dreamTypesDescription: 'Comma separated (either width works); up to 20 kinds, 16 characters each. Empty means the built-in ones below:',
   dreamDiaryTitle: 'Dream diary',
   dreamDiaryDescription: 'Asks the bot to record each dream in this markdown (relative to the bot\'s workspace, default partner/dreams.md). Empty means no diary hint.',
   awayIdleProbeTitle: 'Also probe keyboard/mouse idle time (compiles code)',

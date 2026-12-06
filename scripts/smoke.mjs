@@ -3643,6 +3643,56 @@ console.log('quote: an activity note is never mistaken for speech:');
   await h.world.stop();
 }
 
+console.log('dream types: the reader can keep its own list:');
+{
+  const run = async (settings, seq) => {
+    at('2026-11-02T21:50:00+08:00');
+    const h = harness({
+      sleepWindow: '22:00-08:00',
+      dreamEnabled: true,
+      dreamChance: 1,
+      dreamAfterMinutes: 60,
+      dreamMaxPerNight: 1,
+      ...settings,
+    });
+    let n = 0;
+    h.world.opts.random = () => seq[Math.min(n++, seq.length - 1)];
+    await boot(h);
+    advance(10);
+    h.world.tick();
+    advance(20);
+    h.world.tick();
+    const plan = h.world.state.sleep.dreamPlan;
+    return { h, plan };
+  };
+
+  const own = await run({ dreamTypes: '下雨的， 关于{user}的 ,, 下雨的' }, [0.5, 0.5, 0]);
+  check('a dream type comes from the setting', own.plan?.type === '下雨的', JSON.stringify(own.plan));
+  await own.h.world.stop();
+
+  const second = await run({ dreamTypes: '下雨的, 关于{user}的' }, [0.5, 0.5, 0.9]);
+  check('the placeholder is filled in the reader list too', second.plan?.type === '关于ta的', JSON.stringify(second.plan));
+  await second.h.world.stop();
+
+  const builtin = await run({ dreamTypes: '' }, [0.5, 0.5, 0]);
+  check('an empty list falls back to the built-in kinds', Boolean(builtin.plan?.type) && builtin.plan.type !== '下雨的', JSON.stringify(builtin.plan));
+  await builtin.h.world.stop();
+
+  const h = harness({});
+  await boot(h);
+  const ui = h.world.webUi('zh');
+  const tooMany = await ui.invoke('dream', 'save', [{ dreamTypes: Array.from({ length: 21 }, (_, i) => `t${i}`).join(',') }]);
+  check('too many kinds are refused', tooMany?.ok === false && (tooMany.problems ?? []).some((one) => one.includes('dreamTypes')), JSON.stringify(tooMany));
+  const tooLong = await ui.invoke('dream', 'save', [{ dreamTypes: '一个非常非常非常长的梦境类型词还要更长', }]);
+  check('an over-long kind is refused', tooLong?.ok === false && (tooLong.problems ?? []).some((one) => one.includes('dreamTypes')), JSON.stringify(tooLong));
+  const payload = await ui.invoke('dream', 'load', []);
+  const page = (payload.panels ?? []).find((one) => one.id === 'dream');
+  const field = page?.fields?.find((one) => one.key === 'dreamTypes');
+  check('the dream page carries the field', field?.kind === 'text' && page.fields.indexOf(field) === page.fields.findIndex((one) => one.key === 'dreamMaxPerNight') + 1);
+  check('its hint lists the built-in kinds', Boolean(field?.hint?.includes('天马行空的')), field?.hint ?? '');
+  await h.world.stop();
+}
+
 Date.now = realNow;
 console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);
 process.exitCode = failures.length === 0 ? 0 : 1;
