@@ -97,7 +97,7 @@ const ZH = {
   channelsRecent: '最近说话的人：',
   channelsRecentNone: '还没见人说过话——让它先收到一条，这里就会显示对方的 id',
   channelsFill: '填进可信发信人',
-  channelsEmpty: '还没有配过渠道。上面那一行是出厂值。',
+  channelsEmpty: '还没有配过渠道。下面是一行空白格子，照着灰字填就行。',
   channelsSave: '保存渠道表',
   channelsBad: '渠道表没保存：',
   channelsPath: '渠道表存在',
@@ -214,7 +214,7 @@ const EN = {
   channelsRecent: 'Last heard from: ',
   channelsRecentNone: 'Nobody has spoken here yet — after the first message the id shows up here',
   channelsFill: 'Use this id',
-  channelsEmpty: 'No channel configured yet. The row above is the factory value.',
+  channelsEmpty: 'No channel configured yet. Below is one blank row \u2014 fill it following the grey hints.',
   channelsSave: 'Save the channel table',
   channelsBad: 'The channel table was not saved: ',
   channelsPath: 'The table lives in',
@@ -778,7 +778,11 @@ async function mountChannels(ctx) {
     rowsHost.replaceChildren();
     const rows = payload.channels ?? [];
     for (const row of rows) appendRow(row);
-    if (!rows.length) card.body.append(ui.placeholder(S.channelsEmpty));
+    if (!rows.length) {
+      card.body.append(ui.placeholder(S.channelsEmpty));
+      // 空表也画一行：格子里的灰字提示就是怕用户不知道怎么填。
+      appendRow({ alias: '', channel: '', senders: [] });
+    }
     card.body.append(rowsHost);
     const addButton = ui.button(S.addRow, { onClick: () => appendRow({ alias: '', channel: '', senders: [] }) });
     const saveButton = ui.button(S.channelsSave, { variant: 'primary', onClick: () => { void save(saveButton); } });

@@ -66,6 +66,8 @@ const NEW_CASE_DEFAULTS = {
   // 时段与节制在旧用例里默认关掉，保持确定性；专门用例会显式打开。
   sleepWindow: '',
   restWindows: '',
+  // 睡眠漂浮在专门用例里显式打开；其余用例要的是准确时刻。
+  sleepJitterMinutes: 0,
   dailyCap: 0,
   willingnessEnabled: false,
   willingnessMaxMinutes: 480,
@@ -209,7 +211,9 @@ console.log('config defaults:');
   check('activityIgnore defaults empty (host section)', host.activityIgnore === '');
   check('sleep window defaults to 22:00-08:00', d.sleepWindow === '22:00-08:00');
   check('rest windows default empty', d.restWindows === '');
-  check('dailyCap defaults to 12', d.dailyCap === 12);
+  check('dailyCap defaults to 8', d.dailyCap === 8);
+  check('quietMinutes defaults to 45', d.quietMinutes === 45);
+  check('sleep drift defaults to 15 minutes', d.sleepJitterMinutes === 15);
   check('willingness is on by default', d.willingnessEnabled === true);
   check('willingness cap defaults to 8 hours', d.willingnessMaxMinutes === 480);
   check('willingness hint defaults on', d.willingnessHint === true);
@@ -2270,7 +2274,7 @@ console.log('channel table: the seed file, the alias, and the silence by default
   const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   const table = channelsOf(h);
-  check('a seed row for the bridge is created', table.channels.some((row) => row.channel === 'clawbridge' && row.alias === '微信'), JSON.stringify(table.channels));
+  check('the channel table starts empty', table.channels.length === 0, JSON.stringify(table.channels));
   check('no channel trusts anyone out of the box', table.channels.every((row) => row.senders.length === 0), JSON.stringify(table.channels));
   advance(15);
   h.world.tick();
@@ -2282,7 +2286,7 @@ console.log('channel table: the seed file, the alias, and the silence by default
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('the bridge name comes from the table', text.includes('微信'), text);
+  check('the bridge name comes from the built-in labels', text.includes('微信'), text);
   check('but its words are not quoted before anyone is trusted', !text.includes('在忙吗'), text);
   check('the body only says where the message is', text.includes('最后一次对话在微信'), text);
   await h.world.stop();
@@ -2326,7 +2330,7 @@ console.log('channel table: the official QQ plugin calls itself qq-official:');
   const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   const table = channelsOf(h);
-  check('a seed row for the official QQ plugin is created', table.channels.some((row) => row.channel === 'qq-official' && row.alias === 'QQ'), JSON.stringify(table.channels));
+  check('the official QQ plugin needs no table row to be named', table.channels.length === 0, JSON.stringify(table.channels));
   advance(15);
   h.world.tick();
   h.events.push({
@@ -2470,7 +2474,7 @@ console.log('channel table: a channel it never heard of stays silent:');
   advance(15);
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
-  check('a channel nobody listed is not named', !text.includes('最后一次对话在') && !text.includes('bilibili'), text);
+  check('a channel nobody listed is named but never quoted', text.includes('最后一次对话在') && !text.includes('陌生人发来的弹幕'), text);
   check('and its words are not quoted', !text.includes('陌生人发来的弹幕'), text);
   check('the opening only reports quiet', text.includes('安静了约') && !text.includes('没有人跟你说话'), text);
 
@@ -2511,7 +2515,7 @@ console.log('channel table: a broken file loses the user rows:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('a whitelisted sender is not quoted while the file is broken', !text.includes('白名单里的人说的话'), text);
-  check('a channel the broken file lost is not named at all', !text.includes('最后一次对话在'), text);
+  check('a channel the broken file lost is still named, never quoted', text.includes('最后一次对话在') && !text.includes('白名单里的人说的话'), text);
   check('and the opening does not claim nobody is talking', !text.includes('没有人跟你说话'), text);
   await h.world.stop();
   check('the broken file is left alone for the user to fix', readFileSync(file, 'utf8') === '{ not json');
@@ -2596,7 +2600,7 @@ console.log('settings file: bad values fall back and are reported:');
   const file = join(h.dir, 'deployment', 'data', 'rhythm', 'settings.json');
   writeSettings(h.dir, { ...settingsOf(h), quietMinutes: 'soon', sleepWindow: 42 });
   await boot(h);
-  advance(15);
+  advance(50);
   h.world.tick();
   check('the world still runs on the factory values', h.pushes.length === 1, String(h.pushes.length));
   const diagFile = join(h.dir, 'deployment', 'data', 'rhythm', 'diagnostics.json');
@@ -3035,7 +3039,7 @@ console.log('panel: every page paints from real server data:');
   check('away: with the probe off only its own row is dimmed', countClass('rhythm-child-off') === 1, String(countClass('rhythm-child-off')));
   let detectionNode = null;
   walk(root, (node) => {
-    if (typeof node.onChange === 'function' && String(node.textContent ?? '').includes('探测主人在不在')) detectionNode = node;
+    if (typeof node.onChange === 'function' && String(node.textContent ?? '').includes('探测 ta 在不在')) detectionNode = node;
   });
   detectionNode?.toggle();
   check('away: turning the top switch off dims all four', countClass('rhythm-child-off') === 4, String(countClass('rhythm-child-off')));
@@ -3159,7 +3163,7 @@ console.log('panel: every page paints from real server data:');
     return pages.channels.mount(ctx).then(() => textOf(root));
   })();
   const channelsText = await channelsPage;
-  check('channels: the seed rows show up with their labels', channelsText.includes('微信') && channelsText.includes('QQ'), channelsText.slice(0, 80).replace(/\n/g, ' '));
+  check('channels: an empty table shows one blank row', channelsText.includes('还没有配过渠道') && channelsText.includes('还没见人说过话'), channelsText.slice(-160).replace(/\n/g, ' '));
   check('channels: the trust rules are spelled out', /对话窗口/.test(channelsText) && /id/.test(channelsText));
   check(
     'channels: the quotation settings are drawn under the table',
@@ -3183,7 +3187,7 @@ console.log('panel: every page paints from real server data:');
     ui: makeUi(),
   });
   const stateText = textOf(stateRoot);
-  check('state: the readable channel name is used, not the raw id', stateText.includes('对话窗口') && stateText.includes('微信') && !stateText.includes('desktop-pet') && !stateText.includes('clawbridge'), stateText.slice(0, 140).replace(/\n/g, ' '));
+  check('state: the readable channel name is used, not the raw id', stateText.includes('对话窗口') && !stateText.includes('desktop-pet') && !stateText.includes('clawbridge'), stateText.slice(0, 140).replace(/\n/g, ' '));
   check('state: the rows are the ones the owner asked for', ['当前状态', '当日唤醒', '下轮唤醒时间', '搭话意愿', '场景感知', '当日梦境', '可信渠道'].every((k) => stateText.includes(k)), stateText.slice(0, 200).replace(/\n/g, ' '));
   check('state: the card is just called state', stateText.includes('状态') && !stateText.includes('现在的状态'));
   check('state: the chat window is named and listed first', stateText.includes('桌宠对话窗口'), stateText.slice(0, 240).replace(/\n/g, ' '));

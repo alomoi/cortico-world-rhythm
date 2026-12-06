@@ -81,20 +81,20 @@ export interface RhythmSettings {
 
 /** 默认值。缺任何一个键，面板与解析都会读到 undefined，所以这里必须齐。 */
 export const SETTINGS_DEFAULTS: RhythmSettings = {
-  quietMinutes: 15,
+  quietMinutes: 45,
   maxRounds: 0,
   maxRoundsBackup: 3,
   jitter: 0.2,
   sleepWindow: '22:00-08:00',
   restWindows: '',
-  dailyCap: 12,
+  dailyCap: 8,
   willingnessEnabled: true,
   willingnessMaxMinutes: 480,
   willingnessHint: true,
   skipChance: 0,
   sleepHint: true,
   bedtimeGraceMinutes: 20,
-  sleepJitterMinutes: 0,
+  sleepJitterMinutes: 15,
   wakeHint: true,
   wakeGapMinutes: 30,
   wakeHintSeconds: 90,

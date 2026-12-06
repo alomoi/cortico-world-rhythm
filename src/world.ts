@@ -971,11 +971,11 @@ export class RhythmWorld implements World {
   private limits(): Limits {
     const s = this.settings;
     return {
-      quietMinutes: numberIn(s.quietMinutes, 15, 0, 720),
+      quietMinutes: numberIn(s.quietMinutes, 45, 0, 720),
       // 0 表示不限；正数即上限，没有额外的数字上限
       maxRounds: Math.max(0, Math.floor(numberIn(s.maxRounds, 0, 0, Number.MAX_SAFE_INTEGER))),
       jitter: numberIn(s.jitter, 0.2, 0, 0.5),
-      dailyCap: Math.floor(numberIn(s.dailyCap, 12, 0, 1000)),
+      dailyCap: Math.floor(numberIn(s.dailyCap, 8, 0, 1000)),
       willingnessEnabled: s.willingnessEnabled === true,
       willingnessMaxMinutes: Math.floor(numberIn(s.willingnessMaxMinutes, 480, 60, 720)),
       willingnessHint: s.willingnessHint !== false,
@@ -983,7 +983,7 @@ export class RhythmWorld implements World {
       skipChance: numberIn(s.skipChance, 0, 0, 1),
       sleepHint: s.sleepHint !== false,
       bedtimeGraceMinutes: Math.floor(numberIn(s.bedtimeGraceMinutes, DEFAULT_BEDTIME_GRACE_MINUTES, 0, 60)),
-      sleepJitterMinutes: Math.floor(numberIn(s.sleepJitterMinutes, 0, 0, 120)),
+      sleepJitterMinutes: Math.floor(numberIn(s.sleepJitterMinutes, 15, 0, 120)),
       wakeHint: s.wakeHint !== false,
       wakeGapMinutes: Math.floor(numberIn(s.wakeGapMinutes, 30, 1, 240)),
       wakeHintSeconds: Math.floor(numberIn(s.wakeHintSeconds, DEFAULT_WAKE_HINT_SECONDS, 10, 300)),
@@ -2077,7 +2077,8 @@ export class RhythmWorld implements World {
       const channel = channelOf(newest.type);
       const registered = isRegisteredChannel(channel, this.channelsTable);
       const ignored = IGNORED_CHANNELS.includes(channel);
-      if (limits.contextAware && registered && !ignored && !newestQuotable) {
+      // 没登记的渠道也可以点名：只说「哪个渠道有消息」，不带原文，不涉及信任。
+      if (limits.contextAware && !ignored && !newestQuotable) {
         channelHint = this.channelLabel(newest.type);
         hintKind = conversationKindOf({ meta: newest.meta } as EventEnvelope) ?? undefined;
       }

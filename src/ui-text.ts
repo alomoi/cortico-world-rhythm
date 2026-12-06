@@ -195,7 +195,7 @@ const zh: RhythmUi = {
   verifyReceiptsDescription: '唤醒后如桌宠采用气泡以外其他通讯工具搭话，且该工具回执明确提示发送失败的，不计入搭话意愿递减计数。默认开。',
   dryRunTitle: '影子模式（只算不发）',
   dryRunDescription: '打开后照常计算什么时候该叫、正文长什么样，但只写日志和状态文件，不投递任何事件。用来在真机上验证排程而不打扰桌宠。',
-  awayDetectionTitle: '探测主人在不在电脑前',
+  awayDetectionTitle: '探测 ta 在不在电脑前',
   awayDetectionDescription: '唤醒与睡眠提示（上床预告 / 醒来）时各查一次锁屏与键鼠空闲（仅 Windows），把结果写进正文；探测失败就当不知道。正式入睡不带这句。',
   awayIdleTitle: '多久没输入算「可能不在电脑前」',
   awayIdleDescription: '超过这么多分钟没有键鼠输入，就告诉桌宠「ta 可能不在电脑前」。只有在上面打开「额外探测键鼠空闲」之后才会生效。缺省 30 分钟。',

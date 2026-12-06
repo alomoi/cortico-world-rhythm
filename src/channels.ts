@@ -73,11 +73,11 @@ const BUILTIN_LABELS: Record<string, string> = {
   dingtalk: '钉钉',
 };
 
-/** 出厂时先把官方插件的渠道摆好，用户只填发信人就行。 */
-const SEED_ROWS: readonly ChannelRow[] = [
-  { channel: 'clawbridge', alias: '微信', senders: [] },
-  { channel: 'qq-official', alias: 'QQ', senders: [] },
-];
+/**
+ * 出厂不预先登记任何渠道：谁能被引用完全交给用户自己填。
+ * 面板会先画一行空白格子（带灰字提示），让人知道该怎么填。
+ */
+const SEED_ROWS: readonly ChannelRow[] = [];
 
 export function channelsPath(dataDir: string): string {
   return join(dataDir, 'rhythm', 'channels.json');
