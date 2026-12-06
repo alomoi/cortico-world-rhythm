@@ -221,7 +221,7 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 
 审查意见：<https://github.com/alomoi/cortico-world-rhythm/issues/1>（只读源码，未执行）。已在本仓库 `4dcc555` 处理，回复见 issue 评论。
 
-本地验证（`check.mjs` + `smoke.mjs`，**587** 条断言全绿）：
+本地验证（`check.mjs` + `smoke.mjs`，**599** 条断言全绿）：
 
 | 用例 | 断言 | 结论 |
 | --- | --- | --- |
@@ -310,3 +310,4 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 | 设置热读 | `settings.json` 每拍比 `mtime:size`，改了下一拍生效；坏值回退但不覆盖用户文件 | 手改成 `"quietMinutes": "soon"` → 日志有「设置文件有问题」，文件不被改写 |
 | 迁移只一次 | 第一次启动读 `worlds.rhythm` 搬进 `settings.json`；之后再改宿主配置不生效 | 改宿主 `worlds.rhythm.quietMinutes` 为 99 → 重启 → `settings.json` 仍是你面板里的值 |
 | 对外契约 | `status.json` 的 `sleep.phase`/`asleepAt`、`dream.today` 三态、`presence.at`、`speak.trusted`、窗口内 `nextNudgeAt=null` | 用别的插件或 curl 读 `status.json`，字段名与语义按 README 表格 |
+| 文案可编辑 | `text.save` 校验占位符后才写 `messages.json`（缺 `{at}`/`{by}`/模板线被拒），`text.reset` 只改当前语言 | 面板里删掉 `{by}` 保存 → 弹「少了 {by}」且文件没变；再点恢复默认 → 出厂句子回来 |

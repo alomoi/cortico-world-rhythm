@@ -37,7 +37,19 @@ import type { EventEnvelope, OutputTap, RunPhase, World, WorldHost, WorldWebUiDe
 import type { Language } from 'cortico/core/language.ts';
 import { shortTime } from 'cortico/core/util.ts';
 import { rhythmConfigGroups, RHYTHM_ID, type RhythmConfigSection } from './config.ts';
-import { fillTemplate, HINT_KINDS, loadMessages, messagesPath, type HintKind } from './messages.ts';
+import {
+  checkMessage,
+  checkWillingLine,
+  DEFAULT_MESSAGES,
+  fillTemplate,
+  HINT_KINDS,
+  loadMessages,
+  MESSAGE_ENTRY_LIMIT,
+  MESSAGE_WILLING_LIMIT,
+  messagesPath,
+  saveTexts,
+  type HintKind,
+} from './messages.ts';
 import { buildThread, conversationKindOf, isMessageEvent, sanitizeQuote, selfSpeechText } from './context.ts';
 import {
   channelLabelOf,
@@ -367,6 +379,48 @@ export class RhythmWorld implements World {
         this.warnMessageProblems();
         return { ok: true, problems: this.messageProblems };
       }
+      case 'text.save': {
+        // 只改这一种语言的语气句；占位符掉了就拒收，让界面把毛病指出来。
+        const patch = asRecord(args[0] ?? {});
+        const language = this.opts.language();
+        const problems: string[] = [];
+        const texts: Partial<Record<HintKind, string>> = {};
+        for (const kind of HINT_KINDS) {
+          const value = patch[kind];
+          if (typeof value !== 'string') continue;
+          const bad = checkMessage(kind, value, language);
+          if (bad.length > 0) problems.push(`${kind}: ${bad.join('，')}`);
+          else texts[kind] = value.trim();
+        }
+        let willing: string[] | undefined;
+        if (Array.isArray(patch.willing)) {
+          const lines = patch.willing.filter((value): value is string => typeof value === 'string');
+          lines.forEach((line, index) => {
+            const bad = checkWillingLine(line);
+            if (bad.length > 0) problems.push(`willing ${index + 1}: ${bad.join('，')}`);
+          });
+          if (problems.length === 0) willing = lines.map((line) => line.trim());
+        }
+        if (problems.length > 0) return { ok: false, problems };
+        if (Object.keys(texts).length === 0 && !willing) return { ok: false, problems: ['没有要存的文案'] };
+        const failed = saveTexts(messagesPath(this.opts.dataDir), language, { texts, willing });
+        if (failed.length > 0) return { ok: false, problems: failed };
+        this.warnMessageProblems();
+        this.host?.log.info('作息:文案已改', { language, kinds: Object.keys(texts), willing: willing?.length ?? 0 });
+        return { ok: true };
+      }
+      case 'text.reset': {
+        // 「恢复默认值」只把这五条与四句意愿换回出厂那份，另一种语言不动。
+        const language = this.opts.language();
+        const factory = DEFAULT_MESSAGES[language];
+        const texts: Partial<Record<HintKind, string>> = {};
+        for (const kind of HINT_KINDS) texts[kind] = factory[kind];
+        const failed = saveTexts(messagesPath(this.opts.dataDir), language, { texts, willing: [...factory.willing] });
+        if (failed.length > 0) return { ok: false, problems: failed };
+        this.warnMessageProblems();
+        this.host?.log.info('作息:文案已恢复默认', { language });
+        return { ok: true };
+      }
       case 'nudge.now': {
         // 手动试一次：走和定时唤醒同一条路；影子模式下照样只写日志不投递。
         const now = Date.now();
@@ -401,6 +455,35 @@ export class RhythmWorld implements World {
     return found;
   }
 
+  /** 文案页要的东西：这一语言现在的五条 + 四句意愿、出厂值、能用的占位符。 */
+  private messageSnapshot(): Record<string, unknown> {
+    const language = this.opts.language();
+    const current = this.readMessages()[language];
+    const factory = DEFAULT_MESSAGES[language];
+    // 称呼类占位符不给用户看见：官方点名过提示词里不要假设身边有个固定的主人。
+    return {
+      kinds: [...HINT_KINDS],
+      texts: {
+        bedtime: current.bedtime,
+        sleep: current.sleep,
+        wake: current.wake,
+        woken: current.woken,
+        dream: current.dream,
+      },
+      willing: [...current.willing],
+      defaults: {
+        bedtime: factory.bedtime,
+        sleep: factory.sleep,
+        wake: factory.wake,
+        woken: factory.woken,
+        dream: factory.dream,
+      },
+      defaultWilling: [...factory.willing],
+      placeholders: ['{at}', '{by}', '{count}', '{type}', '{date}', '{diary}'],
+      limits: { entry: MESSAGE_ENTRY_LIMIT, willing: MESSAGE_WILLING_LIMIT },
+    };
+  }
+
   private panelSnapshot(): Record<string, unknown> {
     const dir = join(this.opts.dataDir, 'rhythm');
     const language = this.uiLanguage;
@@ -421,7 +504,7 @@ export class RhythmWorld implements World {
       },
       channels: this.channelsTable.channels,
       recentSenders: this.recentSenders(),
-      messages: { kinds: [...HINT_KINDS] },
+      messages: this.messageSnapshot(),
       status: this.statusPayload(),
       presence: this.presenceCache
         ? {

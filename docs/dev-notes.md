@@ -348,7 +348,7 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 | `src/model-text.ts` | 给模型看的正文：开场、事实行、引用渲染、收尾（渠道中性，不写「气泡」「微信」） |
 | `src/messages.ts` | `messages.json`：五种提示的模板、占位符、只补缺失键的迁移 |
 | `src/panel-model.ts` | 八个面板页的字段模型（key/kind/label/hint），服务端算好标签 |
-| `src/webui/client.js` | 浏览器侧面板（纯 ESM，无 import，自带 zh/en；状态页/表单页/渠道三格表/文案页） |
+| `src/webui/client.js` | 浏览器侧面板（纯 ESM，无 import，自带 zh/en；状态页/表单页/渠道三格表/文案编辑器） |
 | `src/presence.ts` | 锁屏与空闲探测（PowerShell 内联 C#，5 秒缓存） |
 | `src/diagnostics.ts` | 诊断模式：`diagnostics.json` + `debug.log`（256KB 轮转） |
 | `src/state.ts` | `state.json`：今日计数、睡眠会话、搭话意愿、`lastSaid`（它最后说了什么，跨重启）、`lastDream`（上次梦境）；原子写 |
@@ -358,6 +358,13 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 
 同一个动作在页签、字段、说明、日志、灯光里一律叫「唤醒」（`唤醒计时`、`当日唤醒`、`作息:唤醒结果`）。
 上游与 1.1.x 时期写的是「叫醒」，1.2.0 起统一；改文案时别混用，冒烟里有断言卡着日志里的这个词。
+
+## 9.0.1 面板方法名带前缀，`panelInvoke` 不看 panel
+
+`world.panelInvoke(panel, method, args)` 里的 `switch (method)` **只认 method**。所以：
+
+- 方法名一律写带前缀的形式：`save` / `reset`（设置）、`channels.save`、`messages.reload`、`nudge.now`、`text.save`、`text.reset`；
+- 测试与浏览器都必须是三参数：`ui.invoke('text', 'text.save', [{...}])`；写错成 `invoke('text','save',…)` 会静默命中设置保存分支、返回 `{ ok: true }`，看起来通过、文件却一个字没改（本轮就是这么假通过了一回）。
 
 ## 9.1 内存里的东西必须能落盘（2026-12-05 夜踩的坑）
 
@@ -396,5 +403,5 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 旧断言一条都不许改（文案重构那种必须改的，要在提交信息里写清为什么）。新增的匹配一律写成通用规则，
 不写 `if (channel === 'qq-final')` 这种把某一家的怪癖烧进主流程的东西。
 
-**调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（587 条断言）、
+**调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（599 条断言）、
 `check.mjs --write`（改了工具/事件声明后重写 `describe.json`）。

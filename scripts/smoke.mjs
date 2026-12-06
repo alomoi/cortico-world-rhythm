@@ -2909,6 +2909,7 @@ console.log('panel: every page paints from real server data:');
       return { el: root, body, note, desc: makeElement('div', String(desc ?? en ?? title ?? '')) };
     },
     input: ({ value, type } = {}) => { const node = makeElement('input'); node.value = value ?? ''; node.type = type ?? 'text'; return node; },
+    textarea: ({ rows } = {}) => { const node = makeElement('textarea'); node.rows = rows ?? 3; return node; },
     disable: () => ({ dispose() {} }),
     field: (label, control) => { const node = makeElement('label', String(label ?? '')); node.append(control); return node; },
     copyButton: (text) => makeElement('button', typeof text === 'function' ? text() : String(text ?? '')),
@@ -3759,6 +3760,38 @@ console.log('panel: quotes and context sit with the channels:');
   check('the advanced page is gone', gone.length === 0);
   check('no page carries them twice', (payload.panels ?? []).filter((one) => (one.fields ?? []).some((field) => field.key === 'contextAware')).length === 1);
   await h.world.stop();
+}
+
+console.log('wording page: the reader can rewrite the hints:'); {
+  const h = harness({ quietMinutes: 10, sleepWindow: '22:00-08:00', bedtimeGraceMinutes: 0 });
+  await boot(h);
+  const ui = h.world.webUi('zh');
+  const page = await ui.invoke('text', 'load', []);
+  const messagesFile = join(h.dir, 'deployment', 'data', 'rhythm', 'messages.json');
+  const readMessages = () => JSON.parse(readFileSync(messagesFile, 'utf8'));
+
+  check('the wording page hands over the five hints', Object.keys(page.messages?.texts ?? {}).length === 5, Object.keys(page.messages?.texts ?? {}).join(','));
+  check('and the four willingness lines', (page.messages?.willing ?? []).length === 4, String((page.messages?.willing ?? []).length));
+  check('the placeholders offered never name a person', !(page.messages?.placeholders ?? []).includes('{user}'), (page.messages?.placeholders ?? []).join(' '));
+  check('the factory dream text does not name one either', !String(page.messages?.defaults?.dream ?? '').includes('{user}'));
+
+  const patched = await ui.invoke('text', 'text.save', [{ woken: '[{at}] [作息] 你被{by}吵醒了，今夜第 {count} 次，继续睡吧。' }]);
+  check('a valid rewrite is taken', patched?.ok === true, JSON.stringify(patched));
+  check('and it lands in messages.json', String(readMessages().zh.woken).includes('继续睡吧'), String(readMessages().zh.woken));
+
+  const missing = await ui.invoke('text', 'text.save', [{ woken: '[{at}] 你被吵醒了。' }]);
+  check('a line that drops {by} is refused', missing?.ok === false && String(missing.problems?.join(' ')).includes('{by}'), JSON.stringify(missing));
+  check('and the good line stays in the file', String(readMessages().zh.woken).includes('继续睡吧'));
+
+  const noTemplate = await ui.invoke('text', 'text.save', [{ dream: '[{at}] 做个{type}梦，写进 {diary}。' }]);
+  check('the dream text must keep its template lines', noTemplate?.ok === false && String(noTemplate.problems?.join(' ')).includes('模板开始'), JSON.stringify(noTemplate));
+
+  const emptyWilling = await ui.invoke('text', 'text.save', [{ willing: ['', '有人吗？', '还是没人。', '算了。'] }]);
+  check('an empty willingness line is refused', emptyWilling?.ok === false, JSON.stringify(emptyWilling));
+
+  const reset = await ui.invoke('text', 'text.reset', []);
+  check('reset brings the factory wording back', reset?.ok === true && String(readMessages().zh.woken).includes('起床气'), JSON.stringify(reset));
+  check('and the other language is untouched', String(readMessages().en.woken).includes('grumpy'));
 }
 
 Date.now = realNow;

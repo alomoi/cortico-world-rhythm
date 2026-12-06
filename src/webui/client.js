@@ -113,6 +113,23 @@ const ZH = {
   textReload: '把缺的键补回来',
   textReloadDone: '补齐了；现有内容没动。',
   textPath: '文件位置',
+  textPlaceholders: '能用的占位符：',
+  textNoName: '没有提供「{user}」这类称呼占位符：提示词里不假设桌宠身边有一个固定的主人，它认识的人写进正文会更稳。',
+  textLimit: (n) => `每条最多 ${n} 字。`,
+  textFieldBedtime: '该准备睡觉了',
+  textFieldSleep: '睡着了',
+  textFieldWake: '该醒了',
+  textFieldWoken: '被吵醒',
+  textFieldDream: '做梦那段',
+  textWillingLabel: '搭话意愿的四句（按没人回复的次数依次用；不要占位符）',
+  textWillingPrefix: '第 ',
+  textSave: '保存文案',
+  textSaved: '存好了，下一次发提示词就用新的。',
+  textSaveFailed: '没存，先改这几处：',
+  textReset: '恢复默认文案',
+  textResetAsk: '把这五条提示词和四句意愿换回出厂那份？你改过的会丢。',
+  textResetDone: '已恢复出厂文案。',
+  textEmpty: '这一条不能是空的。',
   // 高级页
 };
 
@@ -210,6 +227,23 @@ const EN = {
   textReload: 'Add the missing keys back',
   textReloadDone: 'Done; existing content untouched.',
   textPath: 'File',
+  textPlaceholders: 'Placeholders you can use: ',
+  textNoName: 'No "{user}"-style placeholder is offered: the prompt never assumes a fixed owner, and naming the people it knows works better.',
+  textLimit: (n) => `Up to ${n} characters each.`,
+  textFieldBedtime: 'Getting ready for bed',
+  textFieldSleep: 'Asleep',
+  textFieldWake: 'Waking up',
+  textFieldWoken: 'Woken up',
+  textFieldDream: 'The dream instruction',
+  textWillingLabel: 'The four willingness lines (used in order by how many times nobody replied; no placeholders here)',
+  textWillingPrefix: 'Line ',
+  textSave: 'Save wording',
+  textSaved: 'Saved; the next hint uses it.',
+  textSaveFailed: 'Not saved; fix these first:',
+  textReset: 'Reset the wording',
+  textResetAsk: 'Put the five hints and the four willingness lines back to factory? Your edits will be lost.',
+  textResetDone: 'Wording reset to factory.',
+  textEmpty: 'This one cannot be empty.',
 };
 
 /** 小工具：一段灰字说明。 */
@@ -742,6 +776,14 @@ async function mountChannels(ctx) {
 }
 
 /** 文案页：只说文件在哪儿、怎么改，外加「补齐缺失的键」。 */
+const TEXT_KINDS = [
+  ['bedtime', 'textFieldBedtime', 5],
+  ['sleep', 'textFieldSleep', 4],
+  ['wake', 'textFieldWake', 5],
+  ['woken', 'textFieldWoken', 4],
+  ['dream', 'textFieldDream', 12],
+];
+
 async function mountText(ctx) {
   const { ui, root } = ctx;
   const zh = String(ctx.language ?? '').startsWith('zh');
@@ -754,15 +796,19 @@ async function mountText(ctx) {
     return;
   }
 
+  const messages = payload.messages ?? {};
+  const placeholders = messages.placeholders ?? [];
+  const limits = messages.limits ?? { entry: 800, willing: 300 };
   const card = ui.sheet({ title: S.textTitle });
-  const body = ui.h('div');
+
+  const intro = ui.h('div');
   for (const line of S.textBody) {
     const p = ui.h('div');
     p.style.marginBottom = '6px';
     p.textContent = line;
-    body.append(p);
+    intro.append(p);
   }
-  card.body.append(body);
+  card.body.append(intro);
 
   const path = payload.paths?.messages ?? '';
   const pathRow = ui.rowbar();
@@ -772,18 +818,130 @@ async function mountText(ctx) {
   pathRow.append(pathText, ui.copyButton(path));
   card.body.append(hintLine(ui, S.textPath), pathRow);
 
-  const kinds = payload.messages?.kinds ?? [];
-  if (kinds.length) {
-    card.body.append(hintLine(ui, S.textKinds));
-    const list = ui.h('div');
-    list.className = 'mono';
-    list.style.fontSize = '12px';
-    list.style.opacity = '.8';
-    list.textContent = kinds.join(' · ');
-    card.body.append(list);
+  card.body.append(hintLine(ui, `${S.textPlaceholders}${placeholders.join('  ')}`));
+  card.body.append(hintLine(ui, S.textNoName));
+  card.body.append(hintLine(ui, S.textLimit(limits.entry)));
+
+  const fields = {};
+  const message = ui.msgline('');
+
+  function addField(key, label, rows, value, limit) {
+    const wrap = ui.h('div');
+    wrap.style.marginTop = '12px';
+    const name = ui.h('div');
+    name.style.fontSize = '13.5px';
+    name.style.marginBottom = '4px';
+    name.textContent = label;
+    const area = ui.textarea({ rows });
+    area.value = value ?? '';
+    const err = ui.h('div', 'rhythm-hint');
+    err.style.color = 'var(--warn)';
+    wrap.append(name, area, err);
+    card.body.append(wrap);
+    fields[key] = { area, err, limit };
   }
 
-  const message = ui.msgline('');
+  function applyPayload(next) {
+    const fresh = next?.messages ?? {};
+    for (const [key] of TEXT_KINDS) {
+      if (fields[key]) fields[key].area.value = fresh.texts?.[key] ?? '';
+    }
+    const lines = Array.isArray(fresh.willing) ? fresh.willing : [];
+    lines.forEach((line, index) => {
+      const entry = fields[`willing${index}`];
+      if (entry) entry.area.value = line;
+    });
+  }
+
+  for (const [key, labelKey, rows] of TEXT_KINDS) {
+    addField(key, S[labelKey], rows, messages.texts?.[key] ?? '', limits.entry);
+  }
+
+  card.body.append(hintLine(ui, S.textWillingLabel));
+  const willing = Array.isArray(messages.willing) ? messages.willing : [];
+  willing.forEach((line, index) => {
+    addField(`willing${index}`, `${S.textWillingPrefix}${index + 1}`, 2, line, limits.willing);
+  });
+
+  function collect() {
+    const texts = {};
+    for (const [key] of TEXT_KINDS) texts[key] = fields[key]?.area?.value ?? '';
+    const lines = willing.map((_, index) => fields[`willing${index}`]?.area?.value ?? '');
+    return { texts, willing: lines };
+  }
+
+  function clearErrors() {
+    message.textContent = '';
+    message.classList.remove('bad');
+    for (const entry of Object.values(fields)) entry.err.textContent = '';
+  }
+
+  async function save() {
+    clearErrors();
+    const draft = collect();
+    let bad = false;
+    for (const entry of Object.values(fields)) {
+      const text = entry.area.value.trim();
+      if (!text) {
+        entry.err.textContent = S.textEmpty;
+        bad = true;
+      } else if (text.length > entry.limit) {
+        entry.err.textContent = S.textLimit(entry.limit);
+        bad = true;
+      }
+    }
+    if (bad) {
+      message.textContent = S.textSaveFailed;
+      message.classList.add('bad');
+      return;
+    }
+    const release = ui.disable(saveButton);
+    try {
+      const result = await ctx.invoke('text.save', [{ ...draft.texts, willing: draft.willing }]);
+      const problems = result?.problems ?? [];
+      if (result?.ok === false || problems.length > 0) {
+        message.textContent = `${S.textSaveFailed}\n${problems.join('\n')}`;
+        message.classList.add('bad');
+      } else {
+        message.textContent = S.textSaved;
+        applyPayload(await ctx.invoke('load'));
+      }
+    } catch (error) {
+      message.textContent = `${S.textSaveFailed}\n${String(error?.message ?? error)}`;
+      message.classList.add('bad');
+    } finally {
+      release.dispose();
+    }
+  }
+
+  const saveButton = ui.button(S.textSave, { variant: 'primary', onClick: () => void save() });
+
+  const resetButton = ui.button(S.textReset, {
+    onClick: () => {
+      void (async () => {
+        const okAnswer = await ui.confirm({ title: S.textReset, body: S.textResetAsk });
+        if (!okAnswer) return;
+        const release = ui.disable(resetButton);
+        try {
+          const result = await ctx.invoke('text.reset');
+          if (result?.ok === false) {
+            message.textContent = `${S.textSaveFailed}\n${(result.problems ?? []).join('\n')}`;
+            message.classList.add('bad');
+            return;
+          }
+          applyPayload(await ctx.invoke('load'));
+          message.textContent = S.textResetDone;
+          message.classList.remove('bad');
+        } catch (error) {
+          message.textContent = `${S.textSaveFailed}\n${String(error?.message ?? error)}`;
+          message.classList.add('bad');
+        } finally {
+          release.dispose();
+        }
+      })();
+    },
+  });
+
   const reloadButton = ui.button(S.textReload, {
     onClick: () => {
       void (async () => {
@@ -802,7 +960,10 @@ async function mountText(ctx) {
       })();
     },
   });
-  card.body.append(reloadButton, message);
+
+  const buttons = ui.rowbar();
+  buttons.append(saveButton, resetButton, reloadButton);
+  card.body.append(buttons, message);
   root.append(card.el);
 }
 
