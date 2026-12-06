@@ -1531,6 +1531,26 @@ export class RhythmWorld implements World {
       this.host?.log.info('作息:已把旧配置里的值搬进设置文件', { keys: loaded.migrated });
     }
     if (loaded.created) this.host?.log.info('作息:已生成设置文件', { file });
+    this.parkRoundLimit();
+  }
+
+  /**
+   * 「最多唤醒几次」与搭话意愿互斥：意愿开着时它按 0（不限）生效。
+   * 面板上那一项灰掉了，但 1.1.x 写下的文件里可能还是 3；这里把它搬进
+   * `maxRoundsBackup` 并把文件改成 0，免得“界面说不限、逻辑却停在第三次”。
+   */
+  private parkRoundLimit(): void {
+    if (!this.settings.willingnessEnabled || this.settings.maxRounds <= 0) return;
+    const values: Record<string, unknown> = { ...this.settings };
+    values.maxRoundsBackup = this.settings.maxRounds;
+    values.maxRounds = 0;
+    const saved = saveSettings(settingsPath(this.opts.dataDir), values);
+    if (saved.problems.length) return;
+    this.settings = saved.settings;
+    this.settingsStamp = this.settingsFileStamp(settingsPath(this.opts.dataDir));
+    this.host?.log.info('作息:搭话意愿开着，次数上限收进备份键', {
+      maxRounds: this.settings.maxRoundsBackup,
+    });
   }
 
   /** 设置改动下一拍生效：只比时间戳，不每次读盘。 */

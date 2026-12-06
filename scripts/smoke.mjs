@@ -2135,7 +2135,8 @@ console.log('settlement happens at turn end, so the stretch is immediate:');
 console.log('status says capped instead of showing a phantom time:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ maxRounds: 3, willingnessEnabled: true });
+  // 次数上限只在关掉意愿时生效（互斥项），所以这里不开意愿。
+  const h = harness({ maxRounds: 3 });
   await boot(h);
   h.world.rounds = 3;
   h.world.persist();
@@ -2921,6 +2922,17 @@ console.log('panel: every page paints from real server data:');
     await childHarness.world.stop();
   }
 
+{
+  // 1.1.x 写下的文件：意愿开着、次数还是 3。启动时要把它收进备份键，不能“界面不限、逻辑停在第三次”。
+  const legacy = harness({ maxRounds: 3, willingnessEnabled: true });
+  check('the file starts with the old pair', settingsOf(legacy).maxRounds === 3, String(settingsOf(legacy).maxRounds));
+  await boot(legacy);
+  const parked = settingsOf(legacy);
+  check('booting parks the round limit', parked.maxRounds === 0, String(parked.maxRounds));
+  check('and remembers it for later', parked.maxRoundsBackup === 3, String(parked.maxRoundsBackup));
+  await legacy.world.stop();
+}
+
   {
     // 「最多唤醒几次」与搭话意愿互斥：意愿开着时它灰掉、显示 0，关掉时填回记住的数字。
     const nudgePage = rhythmPanels('zh').find((page) => page.id === 'nudge');
@@ -2972,9 +2984,9 @@ console.log('panel: every page paints from real server data:');
     willingnessNode?.toggle();
     check('turning it on again zeroes it again', rounds?.value === '0' && rounds?.disabled === true, `${rounds?.value}/${rounds?.disabled}`);
 
-    const parked = await shell.world.webUi('zh').invoke('nudge', 'save', [{ willingnessEnabled: true, maxRounds: 6 }]);
+    const parkedSave = await shell.world.webUi('zh').invoke('nudge', 'save', [{ willingnessEnabled: true, maxRounds: 6 }]);
     const parkedSettings = settingsOf(shell);
-    check('saving with willingness on parks the typed number', parked?.ok === true && parkedSettings.maxRounds === 0 && parkedSettings.maxRoundsBackup === 6, `${parkedSettings.maxRounds}/${parkedSettings.maxRoundsBackup}`);
+    check('saving with willingness on parks the typed number', parkedSave?.ok === true && parkedSettings.maxRounds === 0 && parkedSettings.maxRoundsBackup === 6, `${parkedSettings.maxRounds}/${parkedSettings.maxRoundsBackup}`);
     const revived = await shell.world.webUi('zh').invoke('nudge', 'save', [{ willingnessEnabled: false, maxRounds: 4 }]);
     const revivedSettings = settingsOf(shell);
     check('turning it off puts a real number back', revived?.ok === true && revivedSettings.maxRounds === 4 && revivedSettings.maxRoundsBackup === 4, `${revivedSettings.maxRounds}/${revivedSettings.maxRoundsBackup}`);
