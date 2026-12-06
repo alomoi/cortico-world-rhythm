@@ -11,15 +11,15 @@ export interface LampInfo {
   /** 0 = 不限。 */
   maxRounds: number;
   nudgesToday: number;
-  /** 距下次叫醒还有几分钟（向上取整）；本轮已到上限、或不在可叫醒时段时为 null。 */
+  /** 距下次唤醒还有几分钟（向上取整）；本轮已到上限、或不在可唤醒时段时为 null。 */
   nextInMinutes: number | null;
-  /** 这一段安静里叫醒次数已达上限。 */
+  /** 这一段安静里唤醒次数已达上限。 */
   capped: boolean;
   /** 每日上限；0 = 不限。 */
   dailyCap: number;
   /** 今天的次数已经用满。 */
   capReached: boolean;
-  /** 当前是否处在不叫醒的时段。 */
+  /** 当前是否处在不唤醒的时段。 */
   windowKind: 'sleep' | 'rest' | null;
   /** 该时段的结束时刻 `HH:MM`。 */
   windowEndsAt: string | null;
@@ -124,7 +124,7 @@ export interface RhythmUi {
   lampHint: (info: LampInfo) => string;
   /** 计时关闭时的悬停说明。 */
   lampOff: string;
-  /** 徽标名：今日叫醒次数。 */
+  /** 徽标名：今日唤醒次数。 */
   badgeToday: string;
 }
 
@@ -132,32 +132,32 @@ const zh: RhythmUi = {
   label: '作息',
   configTitle: '作息',
   configBasicTitle: '基础作息',
-  configBasicDescription: '多久叫醒一次、一段安静里最多叫几次、一天的总上限。',
+  configBasicDescription: '多久唤醒一次、一段安静里最多叫几次、一天的总上限。',
   configSleepTitle: '睡眠与休息',
   configSleepDescription: '睡觉与休息的时段，以及「准备睡觉 / 睡着了 / 该醒了」几条提示。',
   configWillingnessTitle: '搭话意愿',
-  configWillingnessDescription: '主动搭话没人接时，慢慢拉长下次叫醒；你一对话就恢复。',
+  configWillingnessDescription: '主动搭话没人接时，慢慢拉长下次唤醒；你一对话就恢复。',
   configDreamTitle: '做梦',
   configDreamDescription: '睡眠时段里按设置随机做梦，由桌宠自己写进小本本。',
   configAwayTitle: '场景感知',
-  configAwayDescription: '叫醒时探测锁屏/空闲，把事实写进正文。',
+  configAwayDescription: '唤醒时探测锁屏/空闲，把事实写进正文。',
   configAdvancedTitle: '高级与排障',
   configAdvancedDescription: '回执核对、影子模式、上下文引用、说话工具识别与诊断模式。',
-  configDescription: '安静一段时间后叫醒桌宠，让桌宠自己决定说不说话、做点什么，慢慢过上自己的日子。改这里立即生效。',
+  configDescription: '安静一段时间后唤醒桌宠，让桌宠自己决定说不说话、做点什么，慢慢过上自己的日子。改这里立即生效。',
   quietTitle: '安静多少分钟后唤醒',
   quietDescription: '没有人跟桌宠说话多久之后唤醒它一次；之后每这么多分钟再看一眼（搭话意愿会让它慢慢变长）。0 表示关掉唤醒。',
-  maxRoundsTitle: '最多叫醒几次',
-  maxRoundsDescription: '对方一直不说话时，一段安静里最多叫醒几次；0 表示不限；对方一说话就重新计数。',
+  maxRoundsTitle: '最多唤醒几次',
+  maxRoundsDescription: '对方一直不说话时，一段安静里最多唤醒几次；0 表示不限；对方一说话就重新计数。',
   jitterTitle: '间隔浮动',
   jitterDescription: '让每个间隔都不那么固定：每次在基准的 1–(1+浮动) 倍之间随机，只往后偏、不会比基准短。0 表示不浮动。',
   sleepTitle: '睡眠时段',
   sleepDescription: '格式 HH:MM-HH:MM，例如 22:00-08:00；结束早于开始表示跨午夜。留空表示不启用睡眠时段。',
   restTitle: '休息时段（可写多个）',
   restDescription: '逗号分隔，每段 HH:MM-HH:MM，例如 12:30-14:00, 18:00-18:30；留空表示没有休息时段。删掉某段就代表不再休息。',
-  dailyCapTitle: '每日叫醒上限',
-  dailyCapDescription: '一天（按部署时区）最多主动叫醒几次；0 表示不限。',
-  willingnessEnabledTitle: '搭话意愿（递减叫醒频率）',
-  willingnessEnabledDescription: '桌宠主动搭话没人接时，再次叫醒的间隔按 1.5 倍递减；你一对话就立刻恢复，睡醒后减半。默认开。',
+  dailyCapTitle: '每日唤醒上限',
+  dailyCapDescription: '一天（按部署时区）最多主动唤醒几次；0 表示不限。',
+  willingnessEnabledTitle: '搭话意愿（递减唤醒频率）',
+  willingnessEnabledDescription: '桌宠主动搭话没人接时，再次唤醒的间隔按 1.5 倍递减；你一对话就立刻恢复，睡醒后减半。默认开。',
   willingnessMaxTitle: '递减封顶（分钟）',
   willingnessMaxDescription: '间隔最多拉长到这么多分钟（60–720，默认 480 = 8 小时）。',
   debugTitle: '诊断模式（排障用）',
@@ -178,9 +178,9 @@ const zh: RhythmUi = {
   knownChannelsDescription: '打开后只认桌宠与控制台的旧事件清单（旧版本行为），微信、QQ 等其他渠道的消息不算“有人回来了”。默认关闭：任何渠道的人侧事件都算。',
   activityIgnoreTitle: '不算“有人回来了”的事件类型',
   activityIgnoreDescription: '逗号分隔，可写多个；以 * 结尾表示前缀匹配（例如 qq.system*）。一般留空即可。',
-  onlyWhenIdleTitle: '只在桌宠空闲时叫醒',
-  onlyWhenIdleDescription: '桌宠正在跑模型或执行工具时先不叫醒，等这一轮结束。默认打开，避免打断桌宠手上的事。',
-  lampLabel: '叫醒计时',
+  onlyWhenIdleTitle: '只在桌宠空闲时唤醒',
+  onlyWhenIdleDescription: '桌宠正在跑模型或执行工具时先不唤醒，等这一轮结束。默认打开，避免打断桌宠手上的事。',
+  lampLabel: '唤醒计时',
   speakToolsTitle: '哪些工具算「主动搭话」',
   speakToolsDescription: '额外认定为「搭话」的工具名，逗号分隔。一般不用填：插件推过用户消息时，它的说话工具（如 qq_send）会被自动认出来；命名不按约定的才需要手动补。',
   speakIgnoreTitle: '不算「搭话」的工具名单',
@@ -190,17 +190,17 @@ const zh: RhythmUi = {
   channelAliasesTitle: '渠道别名',
   channelAliasesDescription: '把事件前缀换成更好读的名字，例如 clawbridge=微信、qq=QQ；只影响提示文案里的渠道名。',
   verifyReceiptsTitle: '核对发送回执',
-  verifyReceiptsDescription: '叫醒后如桌宠采用气泡以外其他通讯工具搭话，且该工具回执明确提示发送失败的，不计入搭话意愿递减计数。默认开。',
+  verifyReceiptsDescription: '唤醒后如桌宠采用气泡以外其他通讯工具搭话，且该工具回执明确提示发送失败的，不计入搭话意愿递减计数。默认开。',
   dryRunTitle: '影子模式（只算不发）',
   dryRunDescription: '打开后照常计算什么时候该叫、正文长什么样，但只写日志和状态文件，不投递任何事件。用来在真机上验证排程而不打扰桌宠。',
   awayDetectionTitle: '探测主人在不在电脑前',
-  awayDetectionDescription: '叫醒与睡眠提示（上床预告 / 醒来）时各查一次锁屏与键鼠空闲（仅 Windows），把结果写进正文；探测失败就当不知道。正式入睡不带这句。',
+  awayDetectionDescription: '唤醒与睡眠提示（上床预告 / 醒来）时各查一次锁屏与键鼠空闲（仅 Windows），把结果写进正文；探测失败就当不知道。正式入睡不带这句。',
   awayIdleTitle: '多久没输入算「可能在忙」',
   awayIdleDescription: '超过这么多分钟没有键鼠输入，就在正文里提示「可能在忙」。缺省 10 分钟。',
-  pauseLockedTitle: '锁屏时不叫醒',
-  pauseLockedDescription: '打开后，屏幕锁着时跳过这次叫醒，等解锁后的下一拍再说。默认关——锁屏时桌宠可能更想用微信找你。',
+  pauseLockedTitle: '锁屏时不唤醒',
+  pauseLockedDescription: '打开后，屏幕锁着时跳过这次唤醒，等解锁后的下一拍再说。默认关——锁屏时桌宠可能更想用微信找你。',
   awayHintTitle: '把探测结果写进正文',
-  awayHintDescription: '关掉后只写日志、不改正文；叫醒与睡眠提示都受影响。',
+  awayHintDescription: '关掉后只写日志、不改正文；唤醒与睡眠提示都受影响。',
   dreamEnabledTitle: '夜里做梦',
   dreamEnabledDescription: '睡眠时段里按设置随机做梦；做梦那一轮会明令不许说话、不许联系任何人。默认开。',
   dreamChanceTitle: '每夜做梦的概率',
@@ -213,8 +213,8 @@ const zh: RhythmUi = {
   dreamDiaryDescription: '提示桌宠把梦记到这个 Markdown（相对桌宠的工作区，默认 partner/dreams.md）；留空则不提示桌宠记。',
   awayIdleProbeTitle: '额外探测键鼠空闲（会编译代码）',
   awayIdleProbeDescription: '⚠ 默认只查锁屏（纯 cmdlet，不编译）。打开后会调用 Add-Type 现场编译 C# 读取键鼠空闲秒数：更准确，但属于运行时编译，可能被杀毒/EDR 拦截或告警，首次约 1 秒。如果你的安全软件拦截，请保持关闭——锁屏检测仍然有效。',
-  contextAwareTitle: '叫醒时带上最近对话的事实',
-  contextAwareDescription: '告诉桌宠「安静了多久、桌宠上次开口有没有被接」。默认开；关掉就回到最朴素的叫醒。',
+  contextAwareTitle: '唤醒时带上最近对话的事实',
+  contextAwareDescription: '告诉桌宠「安静了多久、桌宠上次开口有没有被接」。默认开；关掉就回到最朴素的唤醒。',
   contextQuotesTitle: '上下文可能丢失时引用原话',
   contextQuotesDescription: '只在交接后或安静很久时，引用最近一两句原话（40 字内，会剥掉渠道标记）。默认开。',
   contextStaleTitle: '多久算「上下文可能丢了」',
@@ -231,16 +231,16 @@ const zh: RhythmUi = {
       return prefix + `在线：今日已达上限 ${info.dailyCap} 次，明天再叫。`;
     }
     if (info.capped) {
-      return prefix + `在线：本轮已叫醒 ${info.maxRounds} 次，等有人说话后重新计时（今日 ${info.nudgesToday} 次）。`;
+      return prefix + `在线：本轮已唤醒 ${info.maxRounds} 次，等有人说话后重新计时（今日 ${info.nudgesToday} 次）。`;
     }
     if (info.nextInMinutes !== null) {
       const cap = info.dailyCap > 0 ? `，今日上限 ${info.dailyCap} 次` : '';
-      return prefix + `在线：约 ${info.nextInMinutes} 分钟后叫醒 Coo（今日 ${info.nudgesToday} 次${cap}）。`;
+      return prefix + `在线：约 ${info.nextInMinutes} 分钟后唤醒 Coo（今日 ${info.nudgesToday} 次${cap}）。`;
     }
-    return prefix + `在线：等安静满 ${info.quietMinutes} 分钟再叫醒（今日 ${info.nudgesToday} 次）。`;
+    return prefix + `在线：等安静满 ${info.quietMinutes} 分钟再唤醒（今日 ${info.nudgesToday} 次）。`;
   },
   lampOff: '在线：安静计时已关闭。',
-  badgeToday: '今日叫醒',
+  badgeToday: '今日唤醒',
 };
 
 const en: RhythmUi = {

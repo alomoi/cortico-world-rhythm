@@ -3,10 +3,10 @@
  * 行为冒烟测试：不需要 Coopanion，用假宿主与假时钟驱动 World 的计时逻辑。
  *
  * 覆盖：
- *   - 安静计时 / 再次叫醒 / 次数上限 / 关闭计时 / jitter；
+ *   - 安静计时 / 再次唤醒 / 次数上限 / 关闭计时 / jitter；
  *   - 渠道无关的「有人回来了」：微信、QQ 等未知渠道都算；Coo 自己的 `*.self` 不算；
  *     `knownChannelsOnly` 可退回旧白名单；`activityIgnore` 可按类型或前缀排除；
- *   - 主循环忙（`onRunPhase`）时先不叫醒；
+ *   - 主循环忙（`onRunPhase`）时先不唤醒；
  *   - 状态落盘与重启续算、跨天清零、坏状态文件容错；
  *   - 投递结果（delivered / discarded）回写与计数回退；
  *   - 状态灯倒计时与徽标。
@@ -114,7 +114,7 @@ function harness(cfgOverrides = {}, opts = {}) {
     log: nullLogger(),
     modelFacts: { model: () => 'test-model', accepts: () => true, contextWindow: () => undefined },
     pushDeferred: (spec, opts2) => {
-      // 睡眠提示与叫醒分开收：旧用例只关心叫醒，新用例单独看 hints。
+      // 睡眠提示与唤醒分开收：旧用例只关心唤醒，新用例单独看 hints。
       if (spec.type === 'rhythm.hint') hints.push({ spec, opts: opts2 });
       else pushes.push({ spec, opts: opts2 });
     },
@@ -223,7 +223,7 @@ console.log('config defaults:');
   check('loose speak matching defaults off', d.speakMatchAnywhere === false);
 }
 
-// ── 1. 安静计时与第一次叫醒 ────────────────────────────────────────────────
+// ── 1. 安静计时与第一次唤醒 ────────────────────────────────────────────────
 console.log('config groups: the host page only keeps the diagnostics switch:');
 {
   const cfgmod = await import('../src/config.ts');
@@ -257,7 +257,7 @@ console.log('first nudge:');
   await h.world.stop();
 }
 
-// ── 2. 再次叫醒 ────────────────────────────────────────────────────────────
+// ── 2. 再次唤醒 ────────────────────────────────────────────────────────────
 console.log('repeat nudge:');
 {
   const h = harness();
@@ -417,7 +417,7 @@ console.log('activityIgnore:');
   await h2.world.stop();
 }
 
-// ── 9. 主循环忙的时候先不叫醒 ──────────────────────────────────────────────
+// ── 9. 主循环忙的时候先不唤醒 ──────────────────────────────────────────────
 console.log('onlyWhenIdle:');
 {
   const h = harness({ onlyWhenIdle: true });
@@ -494,7 +494,7 @@ console.log('day rollover:');
   h.world.tick();
   check('nudged once today', h.world.state.nudgesToday === 1);
 
-  // 拨到第二天上午；直接调 rollDay，避免 tick 立刻再叫醒一次
+  // 拨到第二天上午；直接调 rollDay，避免 tick 立刻再唤醒一次
   const nextDay = Date.parse('2026-11-02T09:00:00+08:00');
   clock = nextDay;
   h.world.rollDay(clock);
@@ -568,7 +568,7 @@ console.log('lamp and badge:');
   advance(25);
   capped.world.tick();
   const capLamp = capped.world.webUi('zh').lamps[0];
-  check('lamp reports the round cap', capLamp.hint.includes('本轮已叫醒 1 次'), capLamp.hint);
+  check('lamp reports the round cap', capLamp.hint.includes('本轮已唤醒 1 次'), capLamp.hint);
   await h.world.stop();
   await capped.world.stop();
 }
@@ -639,7 +639,7 @@ console.log('window parsing:');
   check('minutes until end handles wrap', windows.minutesUntilWindowEnd(23 * 60 + 30, sleep) === 8 * 60 + 30);
 }
 
-// ── 19. 睡眠时段：不叫醒、跨午夜、睡醒重新计时 ──────────────────────────
+// ── 19. 睡眠时段：不唤醒、跨午夜、睡醒重新计时 ──────────────────────────
 console.log('sleep window:');
 {
   at('2026-11-02T21:00:00+08:00');
@@ -786,7 +786,7 @@ console.log('maxRounds and dailyCap, whichever comes first:');
   await capFirst.world.stop();
 }
 
-// ── 22. 退避：只数「主动搭话却没人回」，不数叫醒次数 ──────────────────────
+// ── 22. 退避：只数「主动搭话却没人回」，不数唤醒次数 ──────────────────────
 /** 模拟主会话流：它调用了某个工具。 */
 const tapTool = (h, name) => h.world.outputTap().onEvent({ type: 'response.output_item.added', item: { type: 'function_call', name } });
 
@@ -1587,7 +1587,7 @@ console.log('send receipts from the session record:');
 }
 
 // ── 30. 主人状态探测 ──────────────────────────────────────────────────────
-/** 注入探测结果并等「探测 + 叫醒」跑完。 */
+/** 注入探测结果并等「探测 + 唤醒」跑完。 */
 const usePresence = (h, presence) => {
   h.world.opts.detectPresence = async () => ({ ...presence, at: clock });
 };
@@ -2173,7 +2173,7 @@ console.log('diagnostics: off by default; on writes a shareable bundle:');
   const debugFile = join(h.dir, 'deployment', 'data', 'rhythm', 'debug.log');
   check('the debug log exists', existsSync(debugFile));
   const debugText = existsSync(debugFile) ? readFileSync(debugFile, 'utf8') : '';
-  check('the debug log has decisions', debugText.includes('叫醒'), debugText);
+  check('the debug log has decisions', debugText.includes('唤醒'), debugText);
   const status = JSON.parse(readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'status.json'), 'utf8'));
   check('status exposes the version', status.version === pkg.version, String(status.version));
   check('status exposes debug', status.debug === true);
@@ -2726,6 +2726,32 @@ console.log('panel: the browser bundle covers every page:');
   check('the titles follow the language', en.every((title) => !/[一-鿿]/.test(title)), en.join(' / '));
 }
 
+console.log('panel: dependent settings point at their switch:');
+{
+  const fields = rhythmPanels('zh').flatMap((page) => page.fields);
+  const pairs = fields
+    .filter((field) => field.dependsOn)
+    .map((field) => `${field.dependsOn}>${field.key}`)
+    .sort()
+    .join(',');
+  const expected = [
+    'awayDetection>awayHint',
+    'awayDetection>awayIdleMinutes',
+    'awayDetection>awayIdleProbe',
+    'awayDetection>pauseWhenLocked',
+    'dreamEnabled>dreamAfterMinutes',
+    'dreamEnabled>dreamChance',
+    'dreamEnabled>dreamMaxPerNight',
+    'sleepWindow>bedtimeGraceMinutes',
+    'wakeHint>wakeGapMinutes',
+    'wakeHint>wakeHintSeconds',
+    'willingnessEnabled>willingnessHint',
+    'willingnessEnabled>willingnessMaxMinutes',
+  ].sort().join(',');
+  check('every dependent field hangs off a switch', pairs === expected, pairs);
+  check('and they are marked as children', fields.every((field) => !field.dependsOn || field.child === true));
+}
+
 console.log('panel: every page paints from real server data:');
 {
   const bundle = await import(new URL('../src/webui/client.js', import.meta.url).href);
@@ -2733,7 +2759,19 @@ console.log('panel: every page paints from real server data:');
 
   // 一个够用的假 DOM：面板只用 append / replaceChildren / remove / style / textContent。
   const makeElement = (tag = 'div', text = '') => {
+    const classes = new Set();
     const node = {
+      classList: {
+        add: (name) => { classes.add(String(name)); },
+        remove: (name) => { classes.delete(String(name)); },
+        contains: (name) => classes.has(String(name)),
+        toggle: (name, force) => {
+          const key = String(name);
+          const on = force === undefined ? !classes.has(key) : Boolean(force);
+          if (on) classes.add(key); else classes.delete(key);
+          return on;
+        },
+      },
       tagName: String(tag).toUpperCase(),
       className: '',
       style: {},
@@ -2765,7 +2803,14 @@ console.log('panel: every page paints from real server data:');
     return out;
   };
   const makeUi = () => ({
-    h: (tag, cls, text) => { const node = makeElement(tag, text ?? ''); if (cls) node.className = cls; return node; },
+    h: (tag, cls, text) => {
+      const node = makeElement(tag, text ?? '');
+      if (cls) {
+        node.className = cls;
+        for (const name of String(cls).split(/\s+/)) if (name) node.classList.add(name);
+      }
+      return node;
+    },
     esc: (text) => String(text ?? ''),
     msgline: (text) => makeElement('div', String(text ?? '')),
     button: (label, opts) => { const node = makeElement('button', String(label ?? '')); node.onClick = opts?.onClick; return node; },
@@ -2793,7 +2838,9 @@ console.log('panel: every page paints from real server data:');
       const input = makeElement('input');
       const node = makeElement('label', String(label ?? ''));
       node.append(input);
+      node.onChange = opts.onChange;
       const box = { el: node, input, checked: opts.checked === true, setChecked(next) { box.checked = next; } };
+      node.toggle = () => { box.checked = !box.checked; node.onChange?.(box.checked); };
       return box;
     },
   });
@@ -2836,6 +2883,42 @@ console.log('panel: every page paints from real server data:');
     }
     check(`${id}: paints without a real browser`, failure === '', failure);
     check(`${id}: shows real words, not placeholders`, painted.trim().length > 20 && !painted.includes('undefined') && !painted.includes('NaN'), painted.slice(0, 60).replace(/\n/g, ' '));
+  }
+
+  {
+    // 从属项：父开关一关，缩进的那几行要变淡（这里是拿假 DOM 里的类名验的）。
+    const childHarness = harness({ willingnessEnabled: true });
+    boot(childHarness);
+    const root = makeElement('div');
+    const walk = (node, visit) => {
+      visit(node);
+      for (const child of node.children ?? []) {
+        if (child && typeof child === 'object') walk(child, visit);
+      }
+    };
+    const countClass = (name) => {
+      let total = 0;
+      walk(root, (node) => { if (node.classList?.contains?.(name)) total += 1; });
+      return total;
+    };
+    await pages.nudge.mount({
+      pageId: 'world:rhythm', panelId: 'nudge', language: 'zh', root,
+      signal: new AbortController().signal,
+      invoke: (method, args) => childHarness.world.webUi('zh').invoke('nudge', method, args ?? []),
+      interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+      ui: makeUi(),
+    });
+    check('nudge: the dependent rows are marked as children', countClass('rhythm-child') === 2, String(countClass('rhythm-child')));
+    check('nudge: nothing is dimmed while the switch is on', countClass('rhythm-child-off') === 0, String(countClass('rhythm-child-off')));
+    let switchNode = null;
+    walk(root, (node) => {
+      if (typeof node.onChange === 'function' && String(node.textContent ?? '').includes('搭话意愿')) switchNode = node;
+    });
+    switchNode?.toggle();
+    check('nudge: turning the switch off dims them', countClass('rhythm-child-off') === 2, String(countClass('rhythm-child-off')));
+    switchNode?.toggle();
+    check('nudge: turning it back on undims them', countClass('rhythm-child-off') === 0, String(countClass('rhythm-child-off')));
+    await childHarness.world.stop();
   }
 
   const channelsPage = (() => {

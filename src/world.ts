@@ -1,6 +1,6 @@
 /**
- * 作息 World：一段时间没人跟 Coo 说话，就把它叫醒一次，让它自己决定开不开口、
- * 先用哪个工具、还是什么都不说（end_turn）。叫醒靠一条 internal 事件投递，正文由
+ * 作息 World：一段时间没人跟 Coo 说话，就把它唤醒一次，让它自己决定开不开口、
+ * 先用哪个工具、还是什么都不说（end_turn）。唤醒靠一条 internal 事件投递，正文由
  * model-text.ts 按模型文本语言给；事件以 flush 投递，空闲的主循环收到即开始一轮。
  *
  * 「安静」的判定（P0 起是渠道无关的）：事件库里最近一条「人侧事件」的时刻。
@@ -10,7 +10,7 @@
  * 确有周期性系统事件需要排除时，用 `activityIgnore` 配置（支持 `前缀*`）。
  * 想退回旧行为（只认桌宠与控制台）就打开 `knownChannelsOnly`。
  *
- * 作息时段（P1）：`sleepWindow` 与 `restWindows` 里不主动叫醒。离开时段时安静计时从
+ * 作息时段（P1）：`sleepWindow` 与 `restWindows` 里不主动唤醒。离开时段时安静计时从
  * 离开那一刻重新开始，不会在睡醒的整点立刻跳出来。排队期间跨进时段同样作废。
  *
  * 睡眠表现（P2，全部是「建议」而非命令）：
@@ -21,15 +21,15 @@
  * - 同时把公开状态写到 `<dataDir>/rhythm/status.json`，供其他插件读取。
  *
  * 节制（P1）：`dailyCap` 是每日硬上限；`backoffAfter` / `backoffFactor` /
- * `backoffMaxFactor` 让「一直没人理」时的再次叫醒越来越稀（人一说话就恢复）。
- * 这两个机制都只影响「自己的叫醒」，不碰桌宠的任何其他行为。
+ * `backoffMaxFactor` 让「一直没人理」时的再次唤醒越来越稀（人一说话就恢复）。
+ * 这两个机制都只影响「自己的唤醒」，不碰桌宠的任何其他行为。
  *
  * 主循环状态：`onRunPhase` 只记录 phase，不做事；`onlyWhenIdle` 打开时，模型或工具
- * 还在跑就先不叫醒（`flush` 本身不会打断在跑的回合，盲目叫醒只会让事件排队迟到）。
+ * 还在跑就先不唤醒（`flush` 本身不会打断在跑的回合，盲目唤醒只会让事件排队迟到）。
  *
  * 时间参数都在 worlds.rhythm 里（config.ts），每个检查周期现读，WebUI 改完立即生效。
- * 每个间隔（第一次叫醒与每次再次叫醒）各自乘以一次随机倍数（jitter），让节奏不机械。
- * 叫醒事件在投递时才渲染（pushDeferred）：如果排队期间使用者回来了，这一条作废。
+ * 每个间隔（第一次唤醒与每次再次唤醒）各自乘以一次随机倍数（jitter），让节奏不机械。
+ * 唤醒事件在投递时才渲染（pushDeferred）：如果排队期间使用者回来了，这一条作废。
  */
 import { closeSync, fstatSync, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,7 +61,7 @@ import { rhythmPanels } from './panel-model.ts';
 import { uiText, type LampInfo } from './ui-text.ts';
 import { formatClock, matchWindow, minutesOfDay, minutesUntilWindowEnd, parseWindowList, type ClockWindow } from './windows.ts';
 
-/** 叫醒事件的类型。 */
+/** 唤醒事件的类型。 */
 export const NUDGE_TYPE = 'rhythm.nudge';
 
 /** 睡眠提示事件的类型（入睡 / 醒来 / 被吵醒）。 */
@@ -127,7 +127,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 export interface RhythmOptions {
   /** 组装层给的活引用：`worlds.rhythm`。 */
   cfg: RhythmConfigSection;
-  /** 部署时区，叫醒行里的时刻、时段与「今天」都按它算。 */
+  /** 部署时区，唤醒行里的时刻、时段与「今天」都按它算。 */
   timezone: string;
   /** 部署数据目录；状态、公开状态与提示文案都放它的 `rhythm/` 下。 */
   dataDir: string;
@@ -181,7 +181,7 @@ export class RhythmWorld implements World {
   private timer: ReturnType<typeof setInterval> | null = null;
   /** 已看见的最近一次人侧动作（epoch ms）。 */
   private lastActivitySeen = 0;
-  /** 这一段安静里已叫醒几次。 */
+  /** 这一段安静里已唤醒几次。 */
   private rounds = 0;
   /** 上一次唤醒的时刻；quietMinutes 从它起算。 */
   private lastNudgeAt = 0;
@@ -202,7 +202,7 @@ export class RhythmWorld implements World {
   /** 概率跳过时压制到这一刻（epoch ms）。 */
   private suppressedUntil = 0;
   /**
-   * 最近一次叫醒之后的那一轮：它有没有对外开口。
+   * 最近一次唤醒之后的那一轮：它有没有对外开口。
    * 只有「开了口又没人回」才计入退避；安静地结束、或去查资料都不算。
    */
   private attempt: { at: number; spoke: boolean; replied: boolean; calls: string[] } | null = null;
@@ -222,15 +222,15 @@ export class RhythmWorld implements World {
   private uiLanguage: Language | undefined;
   /** 流里的 function_call 名字，等参数到齐后据此识别说话工具。 */
   private readonly streamCallNames = new Map<string, string>();
-  /** 上下文交接发生的时刻；晚于最后一次对话时，下一次叫醒值得复习一下。 */
+  /** 上下文交接发生的时刻；晚于最后一次对话时，下一次唤醒值得复习一下。 */
   private handoffAt = 0;
   /** 最近一次主人状态探测（60 秒缓存，避免每次 tick 都 spawn）。 */
   private presenceCache: { at: number; presence: Presence } | null = null;
   /** 正在进行的探测，避免重复 spawn。 */
   private presencePending: Promise<Presence> | null = null;
-  /** 正在等探测结果再叫醒，避免同一拍重复安排。 */
+  /** 正在等探测结果再唤醒，避免同一拍重复安排。 */
   private nudgePending = false;
-  /** 当前这次「探测 + 叫醒」的 Promise（测试等待用）。 */
+  /** 当前这次「探测 + 唤醒」的 Promise（测试等待用）。 */
   private nudgePromise: Promise<void> | null = null;
   /** 文案文件的损坏只报一次，别每次提示都刷屏。 */
   private messagesWarned = false;
@@ -292,7 +292,7 @@ export class RhythmWorld implements World {
     };
   }
 
-  /** 没有自己的工具：叫醒后用什么工具，是 Coo 和别的 World 的事。 */
+  /** 没有自己的工具：唤醒后用什么工具，是 Coo 和别的 World 的事。 */
   tools(): [] {
     return [];
   }
@@ -300,7 +300,7 @@ export class RhythmWorld implements World {
   /**
    * 面板的数据面：把控制台发来的请求翻译成已有的内部动作。
    * 判定逻辑一律复用 tick / nudge / composeNudge，面板里不另写一套判断，
-   * 免得界面上说「马上就会叫醒」而真实排程另有说法。
+   * 免得界面上说「马上就会唤醒」而真实排程另有说法。
    */
   private async panelInvoke(panel: string, method: string, args: unknown[]): Promise<unknown> {
     switch (method) {
@@ -354,7 +354,7 @@ export class RhythmWorld implements World {
         return { ok: true, problems: this.messageProblems };
       }
       case 'nudge.now': {
-        // 手动试一次：走和定时叫醒同一条路；影子模式下照样只写日志不投递。
+        // 手动试一次：走和定时唤醒同一条路；影子模式下照样只写日志不投递。
         const now = Date.now();
         const latest = this.latestPersonActivity();
         if (this.limits().dryRun) {
@@ -438,7 +438,7 @@ export class RhythmWorld implements World {
     const limits = this.limits();
     const quietMs = Math.max(limits.quietMinutes, 1) * 60_000;
     const savedNudgeAt = state.lastNudgeAt ? Date.parse(state.lastNudgeAt) : 0;
-    // 同一段安静还在延续：上次叫醒之后没人说话，且没隔太久。
+    // 同一段安静还在延续：上次唤醒之后没人说话，且没隔太久。
     // 满足才接上轮次，否则就当重新开始，避免开机就补叫一轮。
     const spokeSinceNudge = latest.at > savedNudgeAt;
     const stretchAlive = savedNudgeAt > 0 && !spokeSinceNudge && now - savedNudgeAt <= quietMs * 2;
@@ -494,7 +494,7 @@ export class RhythmWorld implements World {
       quietSince: new Date(this.lastActivitySeen).toISOString(),
     });
 
-    // 启动即写一次状态与公开状态：这样 status.json 不用等第一次叫醒才出现。
+    // 启动即写一次状态与公开状态：这样 status.json 不用等第一次唤醒才出现。
     this.persist();
     this.rollJitter();
     // 「它上次说了什么」先信状态文件（只有 outputTap 记得住的那类渠道，事件库里根本没有），
@@ -548,13 +548,13 @@ export class RhythmWorld implements World {
       }
       const speech = this.isSpeakTool(item.name);
       if (!this.attempt) return;
-      this.host?.log.debug('作息:叫醒后的工具调用', { tool: item.name, countsAsSpeech: speech });
+      this.host?.log.debug('作息:唤醒后的工具调用', { tool: item.name, countsAsSpeech: speech });
       if (!speech || this.attempt.spoke) return;
       this.attempt.spoke = true;
       if (id) { if (this.attempt.calls.length > 16) this.attempt.calls.shift(); this.attempt.calls.push(id); }
       // 这一轮之前/期间有人说过话 → 它是在回话，不是主动搭话，退避不计
       this.attempt.replied = this.latestPersonActivity().at > this.attempt.at;
-      this.host?.log.debug('作息:叫醒后开口了', { tool: item.name, replied: this.attempt.replied });
+      this.host?.log.debug('作息:唤醒后开口了', { tool: item.name, replied: this.attempt.replied });
       return;
     }
 
@@ -781,7 +781,7 @@ export class RhythmWorld implements World {
     return null;
   }
   /**
-   * 结算上一轮叫醒：坐下来数一数，“这次它到底有没有主动开口”。
+   * 结算上一轮唤醒：坐下来数一数，“这次它到底有没有主动开口”。
    * - 人在这期间说过话：算被回应，清零；
    * - 它调用了说话工具、又没人回应：`unanswered += 1`，退避据此变稀；
    * - 它安静地结束、或去查资料/整理文件：什么都不记。
@@ -845,16 +845,16 @@ export class RhythmWorld implements World {
   }
 
   /**
-   * 一轮结束：把这一轮叫醒的「有没有被回应」当场结算。
-   * 这样「被无视」会立刻反映到下一次间隔；不再是等到下一次叫醒才结算、晚一格生效。
+   * 一轮结束：把这一轮唤醒的「有没有被回应」当场结算。
+   * 这样「被无视」会立刻反映到下一次间隔；不再是等到下一次唤醒才结算、晚一格生效。
    */
   onTurnEnded(): void {
     this.settleAttempt();
   }
-  /** 上下文刚交接：最近的对话可能只剩摘要，下一次叫醒可以考虑引用原话。 */
+  /** 上下文刚交接：最近的对话可能只剩摘要，下一次唤醒可以考虑引用原话。 */
   onHandoffEnded(): void {
     this.handoffAt = Date.now();
-    this.host?.log.info('作息:上下文已交接，下一次叫醒可复习');
+    this.host?.log.info('作息:上下文已交接，下一次唤醒可复习');
   }
 
   /** 主循环的阶段变化：只记录，不做耗时的事（这个钩子在主循环调用栈上）。 */
@@ -862,14 +862,14 @@ export class RhythmWorld implements World {
     this.phaseState = phase.state;
   }
 
-  /** 自己那条叫醒事件的归宿：记下投递结果，被丢弃时把今日计数退回去。 */
+  /** 自己那条唤醒事件的归宿：记下投递结果，被丢弃时把今日计数退回去。 */
   onEventsSettled(events: readonly EventEnvelope[], outcome: 'delivered' | 'discarded'): void {
     const mine = events.filter((event) => event.type === NUDGE_TYPE);
     if (!mine.length) return;
     this.state.lastOutcome = outcome;
     this.state.lastOutcomeAt = new Date().toISOString();
     if (outcome === 'discarded') this.state.nudgesToday = Math.max(0, this.state.nudgesToday - 1);
-    this.host?.log.info('作息:叫醒结果', { outcome, count: mine.length, nudgesToday: this.state.nudgesToday });
+    this.host?.log.info('作息:唤醒结果', { outcome, count: mine.length, nudgesToday: this.state.nudgesToday });
     this.persist();
   }
 
@@ -927,7 +927,7 @@ export class RhythmWorld implements World {
     }
   }
 
-  /** 当前是否处在不叫醒的时段。 */
+  /** 当前是否处在不唤醒的时段。 */
   private currentWindow(nowMs: number): { kind: 'sleep' | 'rest'; window: ClockWindow } | null {
     const minute = minutesOfDay(nowMs, this.opts.timezone);
     const sleep = matchWindow(minute, this.sleepWindows);
@@ -946,7 +946,7 @@ export class RhythmWorld implements World {
   }
 
   /**
-   * 退避倍数：数的是「主动搭话却没人回」的次数（`state.unanswered`），不是叫醒次数。
+   * 退避倍数：数的是「主动搭话却没人回」的次数（`state.unanswered`），不是唤醒次数。
    * 它安静地结束一轮、或者去查资料/整理文件，都不算一次失败的搭话。
    */
   /**
@@ -962,12 +962,12 @@ export class RhythmWorld implements World {
     return Math.max(1, Math.min(Math.pow(1.5, count), cap / base));
   }
 
-  /** 为下一个间隔掷一次随机倍数（1–1+jitter），第一次叫醒与每次再次叫醒之前各掷一次。 */
+  /** 为下一个间隔掷一次随机倍数（1–1+jitter），第一次唤醒与每次再次唤醒之前各掷一次。 */
   private rollJitter(): void {
     this.jitterFactor = 1 + Math.random() * this.limits().jitter;
   }
 
-  /** 下一次叫醒的时刻；配置关掉时返回 null。 */
+  /** 下一次唤醒的时刻；配置关掉时返回 null。 */
   private dueAt(limits: Limits): number | null {
     if (limits.quietMinutes <= 0) return null;
     if (this.rounds === 0) {
@@ -1019,7 +1019,7 @@ export class RhythmWorld implements World {
 
   /**
    * 一条事件是不是「有人回来了」。
-   * 自录事件（`*.self`）是 external，但那是 Coo 自己说的话，会把叫醒本身当成活动，必须排除。
+   * 自录事件（`*.self`）是 external，但那是 Coo 自己说的话，会把唤醒本身当成活动，必须排除。
    */
   private isPersonActivity(event: EventEnvelope): boolean {
     if (event.origin !== 'external') return false;
@@ -1108,7 +1108,7 @@ export class RhythmWorld implements World {
 
     this.refreshWindows();
 
-    // 睡眠/休息时段：不主动叫醒；睡眠时段里还要数「被吵醒」。
+    // 睡眠/休息时段：不主动唤醒；睡眠时段里还要数「被吵醒」。
     const windowNow = this.currentWindow(now);
     if (windowNow) {
       if (this.lastWindow !== windowNow.kind) this.enterWindow(windowNow, now);
@@ -1157,13 +1157,13 @@ export class RhythmWorld implements World {
       if (hadRounds) this.persist();
     }
 
-    // 它正在跑模型或工具：等这一轮结束再看，别把叫醒塞进人家手上的活里。
+    // 它正在跑模型或工具：等这一轮结束再看，别把唤醒塞进人家手上的活里。
     if (limits.onlyWhenIdle && this.phaseState !== 'idle') return;
 
     // 每日上限：今天叫够了就不再叫，明天 rollDay 会清零。
     if (limits.dailyCap > 0 && this.state.nudgesToday >= limits.dailyCap) return;
 
-    // maxRounds 为 0 表示不限：一段安静里可以一直叫醒，直到有人说话
+    // maxRounds 为 0 表示不限：一段安静里可以一直唤醒，直到有人说话
     if (limits.maxRounds > 0 && this.rounds >= limits.maxRounds) return;
 
     if (this.suppressedUntil > now) return;
@@ -1663,15 +1663,15 @@ export class RhythmWorld implements World {
     }, { trigger: kind === 'woken' ? 'piggyback' : 'flush' });
   }
 
-  // ── 叫醒 ────────────────────────────────────────────────────────────────
+  // ── 唤醒 ────────────────────────────────────────────────────────────────
 
-  /** 跨天清零「今日叫醒」；不重置本轮轮次（一段安静可以跨午夜）。 */
+  /** 跨天清零「今日唤醒」；不重置本轮轮次（一段安静可以跨午夜）。 */
   private rollDay(now: number): void {
     const key = localDayKey(this.opts.timezone, now);
     if (key === this.state.dayKey) return;
     this.state.dayKey = key;
     this.state.nudgesToday = 0;
-    this.host?.log.info('作息:新的一天，今日叫醒计数清零', { day: key });
+    this.host?.log.info('作息:新的一天，今日唤醒计数清零', { day: key });
     this.persist();
   }
 
@@ -1709,7 +1709,7 @@ export class RhythmWorld implements World {
   }
 
   /**
-   * 到点后先探测再叫醒。探测是异步的（几百毫秒），所以重新检查一遍条件，
+   * 到点后先探测再唤醒。探测是异步的（几百毫秒），所以重新检查一遍条件，
    * 避免这期间人回来了、进了睡眠时段或到了上限还叫。
    */
   private nudgeAfterProbe(now: number, latest: { at: number; type: string }): void {
@@ -1724,7 +1724,7 @@ export class RhythmWorld implements World {
       if (limits.maxRounds > 0 && this.rounds >= limits.maxRounds) return;
       if (presence.locked === true && limits.pauseWhenLocked) {
         this.suppressedUntil = Date.now() + 60_000;
-        this.host?.log.info('作息:屏幕锁着，跳过这次叫醒（解锁后再说）');
+        this.host?.log.info('作息:屏幕锁着，跳过这次唤醒（解锁后再说）');
         return;
       }
       if (limits.dryRun) {
@@ -1735,7 +1735,7 @@ export class RhythmWorld implements World {
       this.nudge(Date.now(), latest, presence);
     }).catch((error: unknown) => {
       this.nudgePending = false;
-      this.host?.log.warn('作息:探测流程出错，按正常叫醒', { error });
+      this.host?.log.warn('作息:探测流程出错，按正常唤醒', { error });
       this.nudge(Date.now(), latest);
     }).finally(() => {
       this.nudgePromise = null;
@@ -1754,11 +1754,11 @@ export class RhythmWorld implements World {
     this.lastNudgeAt = now;
     this.state.nudgesToday += 1;
     this.suppressedUntil = 0;
-    // 下一次「再次叫醒」间隔的随机倍数现在掷
+    // 下一次「再次唤醒」间隔的随机倍数现在掷
     this.rollJitter();
     const quietMinutes = Math.max(1, Math.round((now - this.lastActivitySeen) / 60_000));
-    this.diag('叫醒', { round: this.rounds, factor: this.willingnessFactor(limits), quietMinutes, unanswered: this.state.unanswered });
-    host.log.info('作息:叫醒 Coo', {
+    this.diag('唤醒', { round: this.rounds, factor: this.willingnessFactor(limits), quietMinutes, unanswered: this.state.unanswered });
+    host.log.info('作息:唤醒 Coo', {
       round: this.rounds,
       again,
       quietMinutes,
@@ -1787,7 +1787,7 @@ export class RhythmWorld implements World {
     if (!host) return;
     const limits = this.limits();
     const due = this.dueAt(limits);
-    host.log.info('作息:[影子] 会叫醒', {
+    host.log.info('作息:[影子] 会唤醒', {
       round: this.rounds + 1,
       quietMinutes: Math.max(1, Math.round((now - this.lastActivitySeen) / 60_000)),
       nudgesToday: this.state.nudgesToday,
@@ -1799,7 +1799,7 @@ export class RhythmWorld implements World {
   }
 
   /**
-   * 拼出叫醒正文：默认只给事实；只有在「上下文可能丢了」（交接后、或安静超过阈值）且允许时，
+   * 拼出唤醒正文：默认只给事实；只有在「上下文可能丢了」（交接后、或安静超过阈值）且允许时，
    * 才带一两句净化过的原话引用。
    */
   private composeNudge(now: number, latest: { at: number; type: string }, round: number, presence?: Presence): string {
@@ -1929,7 +1929,7 @@ export class RhythmWorld implements World {
   /** 事件库里最近的外部事件；读不出来就当空的。 */
   /**
    * 重启后把它上一句话找回来：只要那句还在事件库里（带 speak 标签的渠道发送记录或 .self），
-   * 重启后的第一次叫醒就能把「你说（…）」一起带上，不必等它先开口。
+   * 重启后的第一次唤醒就能把「你说（…）」一起带上，不必等它先开口。
    */
   /**
    * 记住它刚说的这句：内存一份（这一轮马上要用），状态文件也留一份。
@@ -2002,7 +2002,7 @@ export class RhythmWorld implements World {
   }
   /**
    * 排队期间这一条是不是该作废：人回来了，或者已经进入睡眠/休息时段。
-   * 作废时把预记的次数与轮次退回去，免得「没叫醒」也算进今日次数。
+   * 作废时把预记的次数与轮次退回去，免得「没唤醒」也算进今日次数。
    */
   private queuedNudgeCancelled(): boolean {
     const windowNow = this.currentWindow(Date.now());
@@ -2011,7 +2011,7 @@ export class RhythmWorld implements World {
     this.rounds = Math.max(0, this.rounds - 1);
     this.state.nudgesToday = Math.max(0, this.state.nudgesToday - 1);
     this.persist();
-    this.host?.log.debug('作息:排队的叫醒已作废', {
+    this.host?.log.debug('作息:排队的唤醒已作废', {
       reason: windowNow ? windowNow.kind : 'person-back',
       round: this.rounds,
       nudgesToday: this.state.nudgesToday,
@@ -2135,7 +2135,7 @@ export class RhythmWorld implements World {
       willingness: {
         unanswered: this.state.unanswered,
         factor: this.willingnessFactor(limits),
-        // 窗口里不叫醒：这时候报「还有几分钟」会让人以为马上要开口。
+        // 窗口里不唤醒：这时候报「还有几分钟」会让人以为马上要开口。
         nextNudgeInMinutes: windowNow || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
           ? null
           : this.minutesUntilDue(limits),

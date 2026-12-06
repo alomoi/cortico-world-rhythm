@@ -1,7 +1,7 @@
 /**
  * 控制台「作息」页的浏览器侧产物（独立 ES 模块，不能 import 服务端代码）。
  *
- * 分页按功能模块走：状态 / 叫醒 / 睡觉 / 做梦 / 不在场 / 渠道与引用 / 文案 / 高级。
+ * 分页按功能模块走：状态 / 唤醒 / 睡觉 / 做梦 / 不在场 / 渠道与引用 / 文案 / 高级。
  * 每个设置项长什么样由服务端在 `load` 里算好（`panels[].fields`）——这里只按 `kind` 画控件、
  * 把值原样交回去，读写与校验都在 `src/settings.ts` 和 `src/channels.ts`。
  *
@@ -61,7 +61,7 @@ const ZH = {
   stateShadowOff: '正常投递',
   stateRefresh: '刷新',
   stateNudge: '手动唤醒',
-  stateNudgeAsk: '现在就叫醒一次？这会用掉今天的一次额度。',
+  stateNudgeAsk: '现在就唤醒一次？这会用掉今天的一次额度。',
   stateNudgeDone: '已投递，等桌宠自己决定说不说话。',
   stateNudgeShadow: '影子模式：只写进日志，没有投递。',
   stateChannels: '可信渠道',
@@ -72,7 +72,7 @@ const ZH = {
   channelsTrust: '谁说的话可以引用',
     channelsTrustBody: [
     '对话窗口里的对话永远可以引用——那句话本来就在上下文中。',
-    '没在下面登记过的渠道不会出现在叫醒里，一个字都不提。',
+    '没在下面登记过的渠道不会出现在唤醒里，一个字都不提。',
     '登记过、但没填可信发信人的渠道只提示「XX 上有新的消息」，不带原文。',
     '想让谁的话被引用，就把那个人的账号 id 填进「可信发信人」，可以填多个。',
     '按 id 认人，不按昵称：昵称谁都能改，同一句话换个名字就成了别人说的。',
@@ -200,12 +200,19 @@ const EN = {
 
 /** 小工具：一段灰字说明。 */
 function hintLine(ui, text) {
-  const node = ui.h('div');
-  node.style.fontSize = '12px';
+  const node = ui.h('div', 'rhythm-hint');
   node.style.opacity = '.72';
   node.style.marginTop = '2px';
   node.textContent = text;
   return node;
+}
+
+/** 共用：给面板根节点挂上类名，样式表才能只影响我们这一页。 */
+function panelMount(run) {
+  return (ctx) => {
+    ctx.root?.classList?.add('rhythm-panel');
+    return run(ctx);
+  };
 }
 
 /** 小工具：把 ISO 时刻写成 HH:MM；读不出来就原样返回。 */
@@ -227,6 +234,8 @@ async function mountForm(ctx, panelId) {
   let payload = null;
   /** 每个控件交回自己现在的值；保存时按 key 收成对象。 */
   let readers = [];
+  /** 有从属关系的那些行：父项一关，它们就变淡。 */
+  let childRows = [];
 
   const message = ui.msgline('');
 
@@ -281,9 +290,24 @@ async function mountForm(ctx, panelId) {
     }
   }
 
+  function valueOf(key) {
+    const reader = readers.find((entry) => entry.key === key);
+    return reader ? reader.read() : undefined;
+  }
+
+  /** 从属行：缩进在 CSS 里，这里只管「父项关着就变淡」。 */
+  function paintChildren() {
+    for (const row of childRows) {
+      const parent = row.field.dependsOn ? valueOf(row.field.dependsOn) : undefined;
+      const dim = row.field.dependsOn ? !parent : false;
+      row.el.classList.toggle('rhythm-child-off', Boolean(dim));
+    }
+  }
+
   function render() {
     const panel = (payload?.panels ?? []).find((entry) => entry.id === panelId);
     readers = [];
+    childRows = [];
     root.replaceChildren();
     if (!panel) {
       root.append(ui.msgline(`${S.failed}: ${panelId}`, true));
@@ -296,11 +320,16 @@ async function mountForm(ctx, panelId) {
     for (const field of panel.fields) {
       const current = values[field.key];
       if (field.kind === 'switch') {
-        const box = ui.checkbox(field.label, { checked: current === true, title: field.hint });
-        const wrap = ui.h('div');
+        const box = ui.checkbox(field.label, {
+          checked: current === true,
+          title: field.hint,
+          onChange: () => paintChildren(),
+        });
+        const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
         wrap.style.marginBottom = '10px';
         wrap.append(box.el, hintLine(ui, field.hint));
         body.append(wrap);
+        if (field.dependsOn) childRows.push({ el: wrap, field });
         readers.push({ key: field.key, read: () => box.checked });
         continue;
       }
@@ -321,10 +350,11 @@ async function mountForm(ctx, panelId) {
           unit.textContent = field.unit;
           row.append(unit);
         }
-        const wrap = ui.h('div');
+        const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
         wrap.style.marginBottom = '10px';
         wrap.append(ui.field(field.label, row), hintLine(ui, field.hint));
         body.append(wrap);
+        if (field.dependsOn) childRows.push({ el: wrap, field });
         readers.push({
           key: field.key,
           read: () => {
@@ -337,10 +367,11 @@ async function mountForm(ctx, panelId) {
         continue;
       }
       const input = ui.input({ value: typeof current === 'string' ? current : '', placeholder: field.placeholder ?? '' });
-      const wrap = ui.h('div');
+      const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
       wrap.style.marginBottom = '10px';
       wrap.append(ui.field(field.label, input), hintLine(ui, field.hint));
       body.append(wrap);
+      if (field.dependsOn) childRows.push({ el: wrap, field });
       readers.push({ key: field.key, read: () => String(input.value ?? '') });
     }
 
@@ -353,6 +384,7 @@ async function mountForm(ctx, panelId) {
     body.append(bar, message);
     if (problems.length) body.append(ui.msgline(`${S.problems}\n${problems.join('\n')}`, true));
     root.append(card.el);
+    paintChildren();
   }
 
   async function load() {
@@ -367,7 +399,7 @@ async function mountForm(ctx, panelId) {
   await load();
 }
 
-/** 状态页：只读读数 + 刷新 + 试一次叫醒。 */
+/** 状态页：只读读数 + 刷新 + 试一次唤醒。 */
 /**
  * 状态页的四个读数各自成句：判定留在服务端，这里只负责翻译成人话。
  * 一行一个函数，面板文案改动时不用动别的页。
@@ -681,13 +713,13 @@ async function mountText(ctx) {
 
 export default {
   panels: {
-    state: { mount: (ctx) => mountState(ctx) },
-    nudge: { mount: (ctx) => mountForm(ctx, 'nudge') },
-    sleep: { mount: (ctx) => mountForm(ctx, 'sleep') },
-    dream: { mount: (ctx) => mountForm(ctx, 'dream') },
-    away: { mount: (ctx) => mountForm(ctx, 'away') },
-    channels: { mount: (ctx) => mountChannels(ctx) },
-    text: { mount: (ctx) => mountText(ctx) },
-    advanced: { mount: (ctx) => mountForm(ctx, 'advanced') },
+    state: { mount: panelMount(mountState) },
+    nudge: { mount: panelMount((ctx) => mountForm(ctx, 'nudge')) },
+    sleep: { mount: panelMount((ctx) => mountForm(ctx, 'sleep')) },
+    dream: { mount: panelMount((ctx) => mountForm(ctx, 'dream')) },
+    away: { mount: panelMount((ctx) => mountForm(ctx, 'away')) },
+    channels: { mount: panelMount(mountChannels) },
+    text: { mount: panelMount(mountText) },
+    advanced: { mount: panelMount((ctx) => mountForm(ctx, 'advanced')) },
   },
 };

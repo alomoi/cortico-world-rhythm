@@ -20,6 +20,10 @@ export interface PanelField {
   kind: PanelFieldKind;
   label: string;
   hint: string;
+  /** 从属于上一项：画的时候缩进，父项关掉时变淡。 */
+  child?: boolean;
+  /** 父项是谁：它关着的时候这一项变淡，提醒用户「先打开上面那个」。 */
+  dependsOn?: keyof RhythmSettings;
   /** 数字项的上下限与步长。 */
   min?: number;
   max?: number;
@@ -51,11 +55,11 @@ interface PanelText {
 const ZH: PanelText = {
   state: {
     title: '状态',
-    description: '它现在过得怎么样：安静了多久、下次什么时候叫醒、今天叫了几次、睡到哪一段了。',
+    description: '它现在过得怎么样：安静了多久、下次什么时候唤醒、今天叫了几次、睡到哪一段了。',
   },
   nudge: {
-    title: '叫醒',
-    description: '多久叫醒一次、一段安静里最多叫几次、一天的总上限，以及没人回应时怎么拉长间隔。',
+    title: '唤醒',
+    description: '多久唤醒一次、一段安静里最多叫几次、一天的总上限，以及没人回应时怎么拉长间隔。',
   },
   sleep: {
     title: '睡觉',
@@ -67,7 +71,7 @@ const ZH: PanelText = {
   },
   away: {
     title: '不在场',
-    description: '叫醒时探测锁屏与键鼠空闲，把「在不在电脑前」这条事实写进正文。',
+    description: '唤醒时探测锁屏与键鼠空闲，把「在不在电脑前」这条事实写进正文。',
   },
   channels: {
     title: '渠道与引用',
@@ -89,7 +93,7 @@ const EN: PanelText = {
     description: 'How it is doing: how long it has been quiet, when it will be woken next, how many nudges today, which part of the night it is in.',
   },
   nudge: {
-    title: 'Nudges',
+    title: 'Wakes',
     description: 'How often to wake the pet, how many nudges per quiet stretch, the daily cap, and how unanswered outreach stretches the interval.',
   },
   sleep: {
@@ -125,9 +129,12 @@ function num(
   hint: string,
   min: number,
   max: number,
-  extra: { step?: number; unit?: string } = {},
+  extra: { step?: number; unit?: string; child?: boolean; dependsOn?: keyof RhythmSettings } = {},
 ): PanelField {
-  return { key, kind: 'number', label, hint, min, max, step: extra.step, unit: extra.unit };
+  return {
+    key, kind: 'number', label, hint, min, max,
+    step: extra.step, unit: extra.unit, child: extra.child, dependsOn: extra.dependsOn,
+  };
 }
 
 /** 文本项；格式容易写错的给个例子当 placeholder。 */
@@ -136,15 +143,20 @@ function text(key: keyof RhythmSettings, label: string, hint: string, placeholde
 }
 
 /** 开关项。 */
-function bool(key: keyof RhythmSettings, label: string, hint: string): PanelField {
-  return { key, kind: 'switch', label, hint };
+function bool(
+  key: keyof RhythmSettings,
+  label: string,
+  hint: string,
+  extra: { child?: boolean; dependsOn?: keyof RhythmSettings } = {},
+): PanelField {
+  return { key, kind: 'switch', label, hint, child: extra.child, dependsOn: extra.dependsOn };
 }
 
 export function rhythmPanels(language?: Language): PanelDecl[] {
   const t = uiText(language);
   const s = (language ?? 'zh').startsWith('zh') ? ZH : EN;
 
-  /** 叫醒：安静多久（同时是间隔基数）、叫几次、怎么拉长。 */
+  /** 唤醒：安静多久（同时是间隔基数）、叫几次、怎么拉长。 */
   const nudge: PanelField[] = [
     num('quietMinutes', t.quietTitle, t.quietDescription, 0, 720, { unit: 'min' }),
     num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20),
@@ -152,8 +164,8 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, 0, 96),
     bool('onlyWhenIdle', t.onlyWhenIdleTitle, t.onlyWhenIdleDescription),
     bool('willingnessEnabled', t.willingnessEnabledTitle, t.willingnessEnabledDescription),
-    num('willingnessMaxMinutes', t.willingnessMaxTitle, t.willingnessMaxDescription, 60, 720, { unit: 'min' }),
-    bool('willingnessHint', t.willingnessHintTitle, t.willingnessHintDescription),
+    num('willingnessMaxMinutes', t.willingnessMaxTitle, t.willingnessMaxDescription, 60, 720, { unit: 'min', child: true, dependsOn: 'willingnessEnabled' }),
+    bool('willingnessHint', t.willingnessHintTitle, t.willingnessHintDescription, { child: true, dependsOn: 'willingnessEnabled' }),
   ];
 
   /** 睡觉：时段、几段提示、宽限期。 */
@@ -161,28 +173,28 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     text('sleepWindow', t.sleepTitle, t.sleepDescription, '22:00-08:00'),
     text('restWindows', t.restTitle, t.restDescription, '12:30-14:00'),
     bool('sleepHint', t.sleepHintTitle, t.sleepHintDescription),
-    num('bedtimeGraceMinutes', t.bedtimeGraceTitle, t.bedtimeGraceDescription, 0, 60, { unit: 'min' }),
+    num('bedtimeGraceMinutes', t.bedtimeGraceTitle, t.bedtimeGraceDescription, 0, 60, { unit: 'min', child: true, dependsOn: 'sleepWindow' }),
     bool('wakeHint', t.wakeHintTitle, t.wakeHintDescription),
-    num('wakeGapMinutes', t.wakeGapTitle, t.wakeGapDescription, 1, 240, { unit: 'min' }),
-    num('wakeHintSeconds', t.wakeHintSecondsTitle, t.wakeHintSecondsDescription, 0, 600, { unit: 's' }),
+    num('wakeGapMinutes', t.wakeGapTitle, t.wakeGapDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'wakeHint' }),
+    num('wakeHintSeconds', t.wakeHintSecondsTitle, t.wakeHintSecondsDescription, 0, 600, { unit: 's', child: true, dependsOn: 'wakeHint' }),
   ];
 
   /** 做梦：概率、时机、上限、小本本路径。 */
   const dream: PanelField[] = [
     bool('dreamEnabled', t.dreamEnabledTitle, t.dreamEnabledDescription),
-    num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, 0, 1, { step: 0.05 }),
-    num('dreamAfterMinutes', t.dreamAfterTitle, t.dreamAfterDescription, 0, 600, { unit: 'min' }),
-    num('dreamMaxPerNight', t.dreamMaxTitle, t.dreamMaxDescription, 1, 5),
+    num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'dreamEnabled' }),
+    num('dreamAfterMinutes', t.dreamAfterTitle, t.dreamAfterDescription, 0, 600, { unit: 'min', child: true, dependsOn: 'dreamEnabled' }),
+    num('dreamMaxPerNight', t.dreamMaxTitle, t.dreamMaxDescription, 1, 5, { child: true, dependsOn: 'dreamEnabled' }),
     text('dreamDiary', t.dreamDiaryTitle, t.dreamDiaryDescription, 'partner/dreams.md'),
   ];
 
   /** 不在场：探测开关、判定阈值、锁屏时的行为。 */
   const away: PanelField[] = [
     bool('awayDetection', t.awayDetectionTitle, t.awayDetectionDescription),
-    num('awayIdleMinutes', t.awayIdleTitle, t.awayIdleDescription, 1, 240, { unit: 'min' }),
-    bool('awayHint', t.awayHintTitle, t.awayHintDescription),
-    bool('pauseWhenLocked', t.pauseLockedTitle, t.pauseLockedDescription),
-    bool('awayIdleProbe', t.awayIdleProbeTitle, t.awayIdleProbeDescription),
+    num('awayIdleMinutes', t.awayIdleTitle, t.awayIdleDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'awayDetection' }),
+    bool('awayHint', t.awayHintTitle, t.awayHintDescription, { child: true, dependsOn: 'awayDetection' }),
+    bool('pauseWhenLocked', t.pauseLockedTitle, t.pauseLockedDescription, { child: true, dependsOn: 'awayDetection' }),
+    bool('awayIdleProbe', t.awayIdleProbeTitle, t.awayIdleProbeDescription, { child: true, dependsOn: 'awayDetection' }),
   ];
 
   /** 高级：影子模式、引用、说话工具识别、旧版兼容。渠道别名留在这里，因为三格表已经能改名。 */

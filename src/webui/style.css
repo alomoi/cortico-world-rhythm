@@ -1,0 +1,93 @@
+/*
+ * 作息面板的样式补丁。
+ *
+ * 只做三件事，全部限定在 `.rhythm-panel` 里，不碰宿主其他地方：
+ *   1. 字号整体放大一点——宿主给 `.fieldlabel` 只有 10.5px 并强制大写，
+ *      中文挤在一起很难读，这里改成小标题的普通写法；
+ *   2. 每个字段改成「标签在上、控件在下」，长句子说明不再和控件抢一行；
+ *   3. 从属项缩进并画一条浅竖线，父项关掉时整行变淡。
+ *
+ * 颜色一律走宿主变量（--ink / --ink-soft / --line / --sheet-*），深浅主题自动跟随。
+ */
+
+.rhythm-panel {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+/* 标签：宿主默认 10.5px + 大写 + 字距，这里回到正常的小标题写法 */
+.rhythm-panel .fieldrow .fieldlabel {
+  font-size: 13.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-soft);
+  margin-bottom: 5px;
+}
+
+/* 标签与控件竖着排，长说明有自己的行 */
+.rhythm-panel .fieldrow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+/* 输入框里的字 */
+.rhythm-panel input.field,
+.rhythm-panel select.field,
+.rhythm-panel textarea.field {
+  font-size: 14px;
+  padding: 8px 11px;
+}
+
+/* 灰字说明 */
+.rhythm-panel .rhythm-hint {
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* 读数表：左列标签、右列值 */
+.rhythm-panel .kvtable {
+  font-size: 14px;
+}
+
+.rhythm-panel .kvtable td {
+  padding: 7px 2px;
+}
+
+.rhythm-panel .kvtable td:last-child {
+  font-size: 13.5px;
+}
+
+/* 按钮与状态胶囊 */
+.rhythm-panel .btn {
+  font-size: 13.5px;
+}
+
+.rhythm-panel .btn.sm {
+  font-size: 13px;
+}
+
+.rhythm-panel .msgline {
+  font-size: 13px;
+}
+
+.rhythm-panel .chip {
+  font-size: 12.5px;
+}
+
+.rhythm-panel .pill {
+  font-size: 11.5px;
+  padding: 4px 10px;
+}
+
+/* 从属项：缩进 + 一条浅竖线 */
+.rhythm-panel .rhythm-child {
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+
+/* 从属项：父项关着的时候整行变淡，但仍然可以改 */
+.rhythm-panel .rhythm-child-off {
+  opacity: .55;
+}

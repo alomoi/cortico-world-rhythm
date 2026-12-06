@@ -59,6 +59,7 @@
     "describe": "describe.json",
     "icon": "icon.png",
     "webUiClient": "src/webui/client.js",
+    "webUiStyle": "src/webui/style.css",
     "locales": {
       "zh": {
         "displayName": "作息",
