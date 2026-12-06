@@ -53,11 +53,6 @@ export const RHYTHM_DEFAULTS: RhythmConfigSection = {
 function rhythmProperties(language: Language): Record<string, ConfigProperty> {
   const t = uiText(language);
   return {
-    [`worlds.${RHYTHM_ID}.dryRun`]: {
-      type: 'boolean',
-      title: t.dryRunTitle,
-      description: t.dryRunDescription,
-    },
     [`worlds.${RHYTHM_ID}.verifySpeakReceipts`]: {
       type: 'boolean',
       title: t.verifyReceiptsTitle,
@@ -87,6 +82,11 @@ function rhythmProperties(language: Language): Record<string, ConfigProperty> {
       type: 'string',
       title: t.activityIgnoreTitle,
       description: t.activityIgnoreDescription,
+    },
+    [`worlds.${RHYTHM_ID}.dryRun`]: {
+      type: 'boolean',
+      title: t.dryRunTitle,
+      description: t.dryRunDescription,
     },
     [`worlds.${RHYTHM_ID}.debug`]: {
       type: 'boolean',

@@ -254,6 +254,8 @@ console.log('config groups: the host page only keeps the diagnostics switch:');
   check('every advanced setting has a readable title', untitled.length === 0, untitled.map(([path]) => path).join(','));
   const undescribed = props.filter(([, prop]) => typeof prop.description !== 'string' || prop.description.length === 0);
   check('every advanced setting explains itself', undescribed.length === 0, String(undescribed.length));
+  const order = Object.keys(groups[0].schema.properties).map((path) => path.split('.').pop());
+  check('the dry-run switch sits just above the debug switch', order.slice(-2).join(',') === 'dryRun,debug', order.join(','));
 }
 
 console.log('first nudge:');
