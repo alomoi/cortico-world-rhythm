@@ -54,7 +54,7 @@ export interface RhythmSettings {
   contextQuotes: boolean;
   /** 叫醒时探测锁屏/空闲（仅 Windows 生效）。 */
   contextStaleMinutes: number;
-  /** 超过这么多分钟无输入，就提示「可能在忙」。 */
+  /** 超过这么多分钟无输入，就告诉桌宠「可能不在电脑前」；只在打开了键鼠空闲探测时生效。 */
   awayDetection: boolean;
   /** 锁屏期间跳过叫醒。 */
   awayIdleMinutes: number;
@@ -102,7 +102,7 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   contextQuotes: true,
   contextStaleMinutes: 120,
   awayDetection: true,
-  awayIdleMinutes: 10,
+  awayIdleMinutes: 30,
   pauseWhenLocked: false,
   awayHint: true,
   awayIdleProbe: false,

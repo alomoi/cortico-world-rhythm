@@ -993,7 +993,7 @@ export class RhythmWorld implements World {
       contextQuotes: s.contextQuotes !== false,
       contextStaleMinutes: Math.floor(numberIn(s.contextStaleMinutes, 120, 0, 1440)),
       awayDetection: s.awayDetection !== false,
-      awayIdleMinutes: Math.floor(numberIn(s.awayIdleMinutes, 10, 1, 720)),
+      awayIdleMinutes: Math.floor(numberIn(s.awayIdleMinutes, 30, 1, 720)),
       pauseWhenLocked: s.pauseWhenLocked === true,
       awayHint: s.awayHint !== false,
       awayIdleProbe: s.awayIdleProbe === true,

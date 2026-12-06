@@ -79,7 +79,7 @@ const NEW_CASE_DEFAULTS = {
   onlyWhenIdle: false,
   // 探测默认关，保持旧用例同步；专门用例里显式打开。
   awayDetection: false,
-  awayIdleMinutes: 10,
+  awayIdleMinutes: 30,
   pauseWhenLocked: false,
   awayHint: true,
 };
@@ -225,7 +225,7 @@ console.log('config defaults:');
   check('there is no name setting any more', d.userName === undefined);
   check('contextStaleMinutes defaults to 120', d.contextStaleMinutes === 120);
   check('awayDetection defaults on', d.awayDetection === true);
-  check('awayIdleMinutes defaults to 10', d.awayIdleMinutes === 10);
+  check('awayIdleMinutes defaults to 30', d.awayIdleMinutes === 30);
   check('pauseWhenLocked defaults off', d.pauseWhenLocked === false);
   check('awayHint defaults on', d.awayHint === true);
   check('idle probing defaults off (no runtime compile)', d.awayIdleProbe === false);
@@ -2820,7 +2820,7 @@ console.log('panel: dependent settings point at their switch:');
     .join(',');
   const expected = [
     'awayDetection>awayHint',
-    'awayDetection>awayIdleMinutes',
+    'awayIdleProbe>awayIdleMinutes',
     'awayDetection>awayIdleProbe',
     'awayDetection>pauseWhenLocked',
     'contextAware>contextQuotes',

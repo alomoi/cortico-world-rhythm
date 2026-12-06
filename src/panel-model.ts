@@ -202,10 +202,10 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   /** 不在场：探测开关、判定阈值、锁屏时的行为。 */
   const away: PanelField[] = [
     bool('awayDetection', t.awayDetectionTitle, t.awayDetectionDescription),
-    num('awayIdleMinutes', t.awayIdleTitle, t.awayIdleDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'awayDetection' }),
     bool('awayHint', t.awayHintTitle, t.awayHintDescription, { child: true, dependsOn: 'awayDetection' }),
     bool('pauseWhenLocked', t.pauseLockedTitle, t.pauseLockedDescription, { child: true, dependsOn: 'awayDetection' }),
     bool('awayIdleProbe', t.awayIdleProbeTitle, t.awayIdleProbeDescription, { child: true, dependsOn: 'awayDetection' }),
+    num('awayIdleMinutes', t.awayIdleTitle, t.awayIdleDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'awayIdleProbe' }),
   ];
 
   /** 对话带来的那几项：带不带事实、什么时候引原话、多久算陈旧。和渠道表同一页。 */
