@@ -60,8 +60,8 @@ function rhythmProperties(language: Language): Record<string, ConfigProperty> {
     },
     [`worlds.${RHYTHM_ID}.verifySpeakReceipts`]: {
       type: 'boolean',
-      title: t.verifySpeakTitle,
-      description: t.verifySpeakDescription,
+      title: t.verifyReceiptsTitle,
+      description: t.verifyReceiptsDescription,
     },
     [`worlds.${RHYTHM_ID}.speakTools`]: {
       type: 'string',
@@ -75,8 +75,8 @@ function rhythmProperties(language: Language): Record<string, ConfigProperty> {
     },
     [`worlds.${RHYTHM_ID}.speakMatchAnywhere`]: {
       type: 'boolean',
-      title: t.speakMatchAnywhereTitle,
-      description: t.speakMatchAnywhereDescription,
+      title: t.speakAnywhereTitle,
+      description: t.speakAnywhereDescription,
     },
     [`worlds.${RHYTHM_ID}.knownChannelsOnly`]: {
       type: 'boolean',

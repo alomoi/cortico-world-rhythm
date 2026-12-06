@@ -249,6 +249,11 @@ console.log('config groups: the host page only keeps the diagnostics switch:');
   const missing = hostDefaults.filter((key) => !paths.includes(`worlds.rhythm.${key}`));
   check('every host default has a visible setting', missing.length === 0, missing.join(','));
   check('each group has a title', groups.every((g) => typeof g.schema.title === 'string' && g.schema.title.length > 0));
+  const props = groups.flatMap((g) => Object.entries(g.schema.properties));
+  const untitled = props.filter(([path, prop]) => !prop.title || prop.title === path || prop.title.includes('worlds.'));
+  check('every advanced setting has a readable title', untitled.length === 0, untitled.map(([path]) => path).join(','));
+  const undescribed = props.filter(([, prop]) => typeof prop.description !== 'string' || prop.description.length === 0);
+  check('every advanced setting explains itself', undescribed.length === 0, String(undescribed.length));
 }
 
 console.log('first nudge:');
