@@ -336,6 +336,8 @@ export class RhythmWorld implements World {
         }
         // 「最多唤醒几次」与搭话意愿互斥：意愿开着时它按 0（不限）生效，
         // 用户填过的数字搬进 maxRoundsBackup，关掉意愿时再填回去。
+        // 类型词全删掉再保存 = 回到出厂那几种；与出厂完全相同时也存空串，免得把出厂文案写死进用户文件。
+        if (typeof values.dreamTypes === 'string') values.dreamTypes = this.canonicalDreamTypes(values.dreamTypes);
         const rounds = Math.floor(numberIn(values.maxRounds, 0, 0, Number.MAX_SAFE_INTEGER));
         if (values.willingnessEnabled === true) {
           if (rounds > 0) values.maxRoundsBackup = rounds;
@@ -487,6 +489,27 @@ export class RhythmWorld implements World {
     };
   }
 
+  /** 界面上要看到的类型词：用户自己写过就用他的，留空就把出厂那几种摆出来。 */
+  private effectiveDreamTypesText(): string {
+    const written = parseDreamTypes(this.settings.dreamTypes).types;
+    if (written.length > 0) return written.join('，');
+    const language = this.uiLanguage ?? this.opts.language();
+    return DEFAULT_MESSAGES[language].dreamTypes.join('，');
+  }
+
+  /** 保存时的归一：空的、或者就是出厂那几种，都存成空串（意思是「用出厂的」）。 */
+  private canonicalDreamTypes(raw: string): string {
+    const parsed = parseDreamTypes(raw);
+    // 格式不对（超长、超多）就原样交给 normalizeSettings，让它报错而不是悄悄截断。
+    if (parsed.tooMany || parsed.tooLong.length > 0) return raw;
+    const types = parsed.types;
+    if (types.length === 0) return '';
+    const language = this.uiLanguage ?? this.opts.language();
+    const factory = DEFAULT_MESSAGES[language].dreamTypes;
+    if (types.length === factory.length && types.every((word, index) => word === factory[index])) return '';
+    return types.join('，');
+  }
+
   private panelSnapshot(): Record<string, unknown> {
     const dir = join(this.opts.dataDir, 'rhythm');
     const language = this.uiLanguage;
@@ -496,7 +519,12 @@ export class RhythmWorld implements World {
       version: pluginVersion(),
       language: language ?? 'zh',
       panels: rhythmPanels(language),
-      settings: { ...this.settings },
+      settings: {
+        ...this.settings,
+        // 「做梦的类型词」留空 = 用出厂那几种；界面直接把生效值填进框里，
+        // 这样说明里不必再罗列一大串词。
+        dreamTypes: this.effectiveDreamTypesText(),
+      },
       problems: [...this.settingsProblems, ...this.messageProblems],
       paths: {
         settings: settingsPath(this.opts.dataDir),

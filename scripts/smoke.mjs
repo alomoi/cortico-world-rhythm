@@ -3851,7 +3851,21 @@ console.log('dream types: the reader can keep its own list:');
   const page = (payload.panels ?? []).find((one) => one.id === 'dream');
   const field = page?.fields?.find((one) => one.key === 'dreamTypes');
   check('the dream page carries the field', field?.kind === 'text' && page.fields.indexOf(field) === page.fields.findIndex((one) => one.key === 'dreamMaxPerNight') + 1);
-  check('its hint lists the built-in kinds', Boolean(field?.hint?.includes('天马行空的')), field?.hint ?? '');
+  check('its hint explains the format instead of listing words', Boolean(field?.hint?.includes('20') && field?.hint?.includes('全删掉保存')), field?.hint ?? '');
+
+  // 框里直接给出生效值：留空时就是出厂那几种。
+  const fresh = harness({});
+  await boot(fresh);
+  const freshUi = fresh.world.webUi('zh');
+  const firstLoad = await freshUi.invoke('dream', 'load', []);
+  check('the box shows the factory kinds while the file is empty', String(firstLoad.settings?.dreamTypes ?? '').includes('天马行空的'), String(firstLoad.settings?.dreamTypes ?? ''));
+  const cleared = await freshUi.invoke('dream', 'save', [{ dreamTypes: '' }]);
+  check('clearing it saves an empty list, not the words', cleared?.ok === true && settingsOf(fresh).dreamTypes === '', JSON.stringify({ ok: cleared?.ok, saved: settingsOf(fresh).dreamTypes }));
+  const afterClear = await freshUi.invoke('dream', 'load', []);
+  check('and the box fills the factory kinds back in', String(afterClear.settings?.dreamTypes ?? '').includes('天马行空的'), String(afterClear.settings?.dreamTypes ?? ''));
+  const typed = await freshUi.invoke('dream', 'save', [{ dreamTypes: '下雨的, 撞车的' }]);
+  check('a custom list is stored as typed', typed?.ok === true && settingsOf(fresh).dreamTypes === '下雨的，撞车的', String(settingsOf(fresh).dreamTypes));
+  await fresh.world.stop();
   await h.world.stop();
 }
 
