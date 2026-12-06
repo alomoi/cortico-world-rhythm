@@ -66,8 +66,8 @@ const ZH: PanelText = {
     description: '多久唤醒一次、一段安静里最多叫几次、一天的总上限，以及没人回应时怎么拉长间隔。',
   },
   sleep: {
-    title: '睡觉',
-    description: '睡眠时段带「准备睡觉 / 睡着了 / 该醒了」三条提示；休息时段只是这段时间不唤醒，不发任何提示。',
+    title: '休息与睡眠',
+    description: '休息时段只是这段时间不唤醒、不发提示；睡眠时段带「准备睡觉 / 睡着了 / 该醒了」三条提示。',
   },
   dream: {
     title: '做梦',
@@ -101,8 +101,8 @@ const EN: PanelText = {
     description: 'How often to wake the pet, how many nudges per quiet stretch, the daily cap, and how unanswered outreach stretches the interval.',
   },
   sleep: {
-    title: 'Sleep',
-    description: 'The sleep window carries the get-ready-for-bed / asleep / wake-up hints; a rest window only means no waking during it, with no hints at all.',
+    title: 'Rest & sleep',
+    description: 'A rest window only means no waking and no hints during it; the sleep window carries the get-ready-for-bed, asleep and wake-up hints.',
   },
   dream: {
     title: 'Dreams',
@@ -185,13 +185,13 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     bool('onlyWhenIdle', t.onlyWhenIdleTitle, t.onlyWhenIdleDescription),
   ];
 
-  /** 睡觉：时段、几段提示、宽限期。 */
+  /** 休息与睡眠：休息段、睡眠段、浮动、几段提示、宽限期。 */
   const sleep: PanelField[] = [
-    text('sleepWindow', t.sleepTitle, t.sleepDescription, '22:00-08:00'),
     text('restWindows', t.restTitle, t.restDescription, '12:30-14:00'),
+    text('sleepWindow', t.sleepTitle, t.sleepDescription, '22:00-08:00'),
+    num('sleepJitterMinutes', t.sleepJitterTitle, t.sleepJitterDescription, 0, 120, { unit: 'min', zeroLabel: 'flat' }),
     bool('sleepHint', t.sleepHintTitle, t.sleepHintDescription),
     num('bedtimeGraceMinutes', t.bedtimeGraceTitle, t.bedtimeGraceDescription, 0, 60, { unit: 'min', child: true, dependsOn: 'sleepWindow' }),
-    num('sleepJitterMinutes', t.sleepJitterTitle, t.sleepJitterDescription, 0, 120, { unit: 'min', zeroLabel: 'flat' }),
     bool('wakeHint', t.wakeHintTitle, t.wakeHintDescription),
     num('wakeGapMinutes', t.wakeGapTitle, t.wakeGapDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'wakeHint' }),
     num('wakeHintSeconds', t.wakeHintSecondsTitle, t.wakeHintSecondsDescription, 0, 600, { unit: 's', child: true, dependsOn: 'wakeHint' }),

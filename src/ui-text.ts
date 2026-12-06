@@ -136,7 +136,7 @@ const zh: RhythmUi = {
   configBasicTitle: '基础作息',
   configBasicDescription: '多久唤醒一次、一段安静里最多叫几次、一天的总上限。',
   configSleepTitle: '睡眠与休息',
-  configSleepDescription: '睡觉与休息的时段，以及「准备睡觉 / 睡着了 / 该醒了」几条提示。',
+  configSleepDescription: '休息与睡眠的时段，以及「准备睡觉 / 睡着了 / 该醒了」几条提示。',
   configWillingnessTitle: '搭话意愿',
   configWillingnessDescription: '主动搭话没人接时，慢慢拉长下次唤醒；你一对话就恢复。',
   configDreamTitle: '做梦',
