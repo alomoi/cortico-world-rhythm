@@ -16,8 +16,10 @@ import { writeJsonAtomic } from './state.ts';
 export interface RhythmSettings {
   /** 安静多少分钟后第一次唤醒；也是之后每次间隔的基数（乘搭话意愿）。0 关闭计时。 */
   quietMinutes: number;
-  /** 一段安静里最多叫醒几次；0 表示不限。 */
+  /** 一段安静里最多叫醒几次；0 表示不限。搭话意愿开着时它不参与判定。 */
   maxRounds: number;
+  /** 搭话意愿开着时，用户填过的次数寄存在这里，关掉意愿时再填回去。不出现在面板上。 */
+  maxRoundsBackup: number;
   /** 间隔的随机浮动比例（0–0.5）。 */
   jitter: number;
   /** 睡眠时段 `HH:MM-HH:MM`；留空表示不启用。 */
@@ -90,10 +92,11 @@ export interface RhythmSettings {
   onlyWhenIdle: boolean;
 }
 
-/** 出厂值。缺任何一个键，面板与解析都会读到 undefined，所以这里必须齐。 */
+/** 默认值。缺任何一个键，面板与解析都会读到 undefined，所以这里必须齐。 */
 export const SETTINGS_DEFAULTS: RhythmSettings = {
   quietMinutes: 15,
   maxRounds: 0,
+  maxRoundsBackup: 3,
   jitter: 0.2,
   sleepWindow: '22:00-08:00',
   restWindows: '',
@@ -133,7 +136,7 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
 
 const NOTE =
   '本文件是「作息」自己的设置。改完保存即可，下一拍（最多 5 秒）生效，不需要重启。'
-  + '升级只补新键，不覆盖你改过的值；删掉整个文件会重新生成出厂值。';
+  + '升级只补新键，不覆盖你改过的值；删掉整个文件会重新生成默认值。';
 
 /** 文件位置：`<dataDir>/rhythm/settings.json`。 */
 export function settingsPath(dataDir: string): string {
@@ -141,7 +144,7 @@ export function settingsPath(dataDir: string): string {
 }
 
 const NUMBER_KEYS = new Set<keyof RhythmSettings>([
-  'quietMinutes', 'maxRounds', 'jitter', 'dailyCap',
+  'quietMinutes', 'maxRounds', 'maxRoundsBackup', 'jitter', 'dailyCap',
   'willingnessMaxMinutes', 'skipChance', 'bedtimeGraceMinutes', 'wakeGapMinutes',
   'wakeHintSeconds', 'contextStaleMinutes', 'awayIdleMinutes',
   'dreamChance', 'dreamAfterMinutes', 'dreamMaxPerNight',
@@ -225,7 +228,7 @@ export function loadSettings(file: string, legacy: unknown = null): LoadedSettin
     try {
       const raw: unknown = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
       const normalized = normalizeSettings(raw);
-      // 文件里缺的键（老版本没有、或者用户删了）：先用旧配置补，缺的再落出厂值。
+      // 文件里缺的键（老版本没有、或者用户删了）：先用旧配置补，缺的再落默认值。
       // 补完写回一次，用户打开文件就能看见全部可改的项。
       const legacyBag = legacyObject(legacy);
       const bag = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -244,7 +247,7 @@ export function loadSettings(file: string, legacy: unknown = null): LoadedSettin
       return { settings: normalized.settings, problems: [...problems, ...normalized.problems], migrated, created: false };
     } catch (error) {
       problems.push(`settings.json is not valid JSON: ${String(error)}`);
-      // 文件坏了：用一个干净的出厂值继续跑，但**不覆盖**用户文件，留给他自己修
+      // 文件坏了：用一个干净的默认值继续跑，但**不覆盖**用户文件，留给他自己修
       const fallback = normalizeSettings(legacyObject(legacy)).settings;
       return { settings: fallback, problems, migrated, created: false };
     }
@@ -257,7 +260,7 @@ export function loadSettings(file: string, legacy: unknown = null): LoadedSettin
     const picked = pickOne(key, legacyBag[key]);
     if (!picked.ok) continue;
     const fallback = SETTINGS_DEFAULTS[key];
-    // 只在「旧值确实和出厂值不同」时才算搬过，免得日志里列一整排缺省值
+    // 只在「旧值确实和默认值不同」时才算搬过，免得日志里列一整排缺省值
     if (typeof fallback === typeof picked.value && fallback === picked.value) continue;
     // @ts-expect-error 同上
     settings[key] = picked.value;

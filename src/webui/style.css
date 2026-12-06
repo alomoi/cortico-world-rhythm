@@ -91,3 +91,12 @@
 .rhythm-panel .rhythm-child-off {
   opacity: .55;
 }
+
+/* 互斥项：不可用时灰掉（仍然看得见，不会以为设置丢了）。 */
+.rhythm-panel .rhythm-row-off {
+  opacity: 0.45;
+}
+
+.rhythm-panel .rhythm-row-off input {
+  cursor: not-allowed;
+}

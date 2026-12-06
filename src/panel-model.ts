@@ -24,6 +24,8 @@ export interface PanelField {
   child?: boolean;
   /** 父项是谁：它关着的时候这一项变淡，提醒用户「先打开上面那个」。 */
   dependsOn?: keyof RhythmSettings;
+  /** 被谁禁掉：那个开关打开时这一项灰掉、不可编辑（值原样保留）。 */
+  disabledWhen?: keyof RhythmSettings;
   /** 数字项的上下限与步长。 */
   min?: number;
   max?: number;
@@ -58,7 +60,7 @@ const ZH: PanelText = {
     description: '它现在过得怎么样：安静了多久、下次什么时候唤醒、今天叫了几次、睡到哪一段了。',
   },
   nudge: {
-    title: '唤醒',
+    title: '基础作息',
     description: '多久唤醒一次、一段安静里最多叫几次、一天的总上限，以及没人回应时怎么拉长间隔。',
   },
   sleep: {
@@ -83,7 +85,7 @@ const ZH: PanelText = {
   },
   advanced: {
     title: '高级',
-    description: '影子模式、引用细节、说话工具识别与旧版兼容项。改坏了可以恢复出厂值。',
+    description: '影子模式、引用细节、说话工具识别与旧版兼容项。改坏了可以恢复默认值。',
   },
 };
 
@@ -93,7 +95,7 @@ const EN: PanelText = {
     description: 'How it is doing: how long it has been quiet, when it will be woken next, how many nudges today, which part of the night it is in.',
   },
   nudge: {
-    title: 'Wakes',
+    title: 'Basics',
     description: 'How often to wake the pet, how many nudges per quiet stretch, the daily cap, and how unanswered outreach stretches the interval.',
   },
   sleep: {
@@ -118,7 +120,7 @@ const EN: PanelText = {
   },
   advanced: {
     title: 'Advanced',
-    description: 'Shadow mode, quoting details, speech-tool detection and legacy keys. Anything broken can be reset to the factory values.',
+    description: 'Shadow mode, quoting details, speech-tool detection and legacy keys. Anything broken can be reset to the defaults.',
   },
 };
 
@@ -129,11 +131,18 @@ function num(
   hint: string,
   min: number,
   max: number,
-  extra: { step?: number; unit?: string; child?: boolean; dependsOn?: keyof RhythmSettings } = {},
+  extra: {
+    step?: number;
+    unit?: string;
+    child?: boolean;
+    dependsOn?: keyof RhythmSettings;
+    disabledWhen?: keyof RhythmSettings;
+  } = {},
 ): PanelField {
   return {
     key, kind: 'number', label, hint, min, max,
-    step: extra.step, unit: extra.unit, child: extra.child, dependsOn: extra.dependsOn,
+    step: extra.step, unit: extra.unit, child: extra.child,
+    dependsOn: extra.dependsOn, disabledWhen: extra.disabledWhen,
   };
 }
 
@@ -147,9 +156,12 @@ function bool(
   key: keyof RhythmSettings,
   label: string,
   hint: string,
-  extra: { child?: boolean; dependsOn?: keyof RhythmSettings } = {},
+  extra: { child?: boolean; dependsOn?: keyof RhythmSettings; disabledWhen?: keyof RhythmSettings } = {},
 ): PanelField {
-  return { key, kind: 'switch', label, hint, child: extra.child, dependsOn: extra.dependsOn };
+  return {
+    key, kind: 'switch', label, hint, child: extra.child,
+    dependsOn: extra.dependsOn, disabledWhen: extra.disabledWhen,
+  };
 }
 
 export function rhythmPanels(language?: Language): PanelDecl[] {
@@ -159,13 +171,14 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   /** 唤醒：安静多久（同时是间隔基数）、叫几次、怎么拉长。 */
   const nudge: PanelField[] = [
     num('quietMinutes', t.quietTitle, t.quietDescription, 0, 720, { unit: 'min' }),
-    num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20),
     num('jitter', t.jitterTitle, t.jitterDescription, 0, 0.9, { step: 0.05 }),
     num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, 0, 96),
-    bool('onlyWhenIdle', t.onlyWhenIdleTitle, t.onlyWhenIdleDescription),
     bool('willingnessEnabled', t.willingnessEnabledTitle, t.willingnessEnabledDescription),
+    // 与搭话意愿互斥的兜底：意愿开着时这一项灰掉、按 0（不限）走。
+    num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20, { disabledWhen: 'willingnessEnabled' }),
     num('willingnessMaxMinutes', t.willingnessMaxTitle, t.willingnessMaxDescription, 60, 720, { unit: 'min', child: true, dependsOn: 'willingnessEnabled' }),
     bool('willingnessHint', t.willingnessHintTitle, t.willingnessHintDescription, { child: true, dependsOn: 'willingnessEnabled' }),
+    bool('onlyWhenIdle', t.onlyWhenIdleTitle, t.onlyWhenIdleDescription),
   ];
 
   /** 睡觉：时段、几段提示、宽限期。 */

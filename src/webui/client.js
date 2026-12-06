@@ -16,8 +16,8 @@ const ZH = {
   saving: '保存中…',
   saved: '已保存，立即生效。',
   dirty: '改过还没保存。',
-  reset: '恢复出厂值',
-  resetOnly: '这一页恢复出厂值',
+  reset: '恢复默认值',
+  resetOnly: '这一页恢复默认值',
   resetAsk: '把这一页的设置恢复成出厂值？改过的值会丢掉。',
   cancel: '取消',
   ok: '好',
@@ -94,7 +94,7 @@ const ZH = {
   textBody: [
     '文案文件第一次用到时会自动生成，之后插件只在里面补缺失的键，你自己改过的句子一个字都不会动。',
     '改完不用重启：下一次提示时就读新的一行。',
-    '删掉整个文件 = 恢复出厂文案。',
+    '删掉整个文件 = 恢复默认文案。',
     '支持占位符：{at} 时刻、{by} 渠道名、{count} 次数。',
   ],
   textKinds: '一共这几段',
@@ -102,7 +102,7 @@ const ZH = {
   textReloadDone: '补齐了；现有内容没动。',
   textPath: '文件位置',
   // 高级页
-  advancedNote: '这些键一般不用动。改坏了可以在这一页恢复出厂值。',
+  advancedNote: '这些键一般不用动。改坏了可以在这一页恢复默认值。',
 };
 
 const EN = {
@@ -227,7 +227,7 @@ function clock(iso, language) {
   }
 }
 
-/** 所有「表单页」共用：读快照 → 按字段描述画控件 → 保存 / 恢复出厂值。 */
+/** 所有「表单页」共用：读快照 → 按字段描述画控件 → 保存 / 恢复默认值。 */
 async function mountForm(ctx, panelId) {
   const { ui, root } = ctx;
   const S = String(ctx.language ?? '').startsWith('zh') ? ZH : EN;
@@ -236,6 +236,12 @@ async function mountForm(ctx, panelId) {
   let readers = [];
   /** 有从属关系的那些行：父项一关，它们就变淡。 */
   let childRows = [];
+  /** 搭话意愿与「最多唤醒几次」互斥：意愿开着时后者灰掉、按 0 走。 */
+  let willingnessBox = null;
+  let maxRoundsInput = null;
+  let maxRoundsRow = null;
+  /** 意愿开着时用户最后填的次数；关掉意愿时填回去。 */
+  let roundsBackup = 0;
 
   const message = ui.msgline('');
 
@@ -250,6 +256,8 @@ async function mountForm(ctx, panelId) {
       const value = reader.read();
       if (value !== undefined) values[reader.key] = value;
     }
+    // 意愿开着时次数显示 0，用户填过的数字随请求一起交回去寄存。
+    if (willingnessBox?.checked && roundsBackup > 0) values.maxRoundsBackup = roundsBackup;
     return values;
   }
 
@@ -304,6 +312,28 @@ async function mountForm(ctx, panelId) {
     }
   }
 
+  /** 意愿开着时次数项不参与判定：灰掉、显示 0。关掉意愿时把记住的数字填回去。 */
+  function paintDisabled() {
+    if (!maxRoundsInput || !maxRoundsRow) return;
+    const off = Boolean(willingnessBox?.checked);
+    maxRoundsInput.disabled = off;
+    maxRoundsRow.classList.toggle('rhythm-row-off', off);
+  }
+
+  function syncRoundsFromWillingness() {
+    if (!maxRoundsInput || !willingnessBox) return;
+    if (willingnessBox.checked) {
+      // 打开意愿：把此刻的次数记下来，项目本身显示 0（不限）。
+      const typed = Number(String(maxRoundsInput.value ?? '').trim());
+      if (Number.isFinite(typed) && typed > 0) roundsBackup = Math.floor(typed);
+      maxRoundsInput.value = '0';
+      return;
+    }
+    const stored = Number(payload?.settings?.maxRoundsBackup);
+    const remembered = roundsBackup > 0 ? roundsBackup : Number.isFinite(stored) && stored > 0 ? Math.floor(stored) : 3;
+    maxRoundsInput.value = String(remembered);
+  }
+
   function render() {
     const panel = (payload?.panels ?? []).find((entry) => entry.id === panelId);
     readers = [];
@@ -314,6 +344,8 @@ async function mountForm(ctx, panelId) {
       return;
     }
     const values = payload.settings ?? {};
+    const stored = Number(values.maxRoundsBackup);
+    if (Number.isFinite(stored) && stored > 0) roundsBackup = Math.floor(stored);
     const card = ui.sheet({ title: panel.title, desc: panel.description });
     const body = card.body;
 
@@ -323,13 +355,18 @@ async function mountForm(ctx, panelId) {
         const box = ui.checkbox(field.label, {
           checked: current === true,
           title: field.hint,
-          onChange: () => paintChildren(),
+          onChange: () => {
+            if (field.key === 'willingnessEnabled') syncRoundsFromWillingness();
+            paintChildren();
+            paintDisabled();
+          },
         });
         const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
         wrap.style.marginBottom = '10px';
         wrap.append(box.el, hintLine(ui, field.hint));
         body.append(wrap);
         if (field.dependsOn) childRows.push({ el: wrap, field });
+        if (field.key === 'willingnessEnabled') willingnessBox = box;
         readers.push({ key: field.key, read: () => box.checked });
         continue;
       }
@@ -342,6 +379,7 @@ async function mountForm(ctx, panelId) {
         if (field.max !== undefined) input.max = String(field.max);
         if (field.step !== undefined) input.step = String(field.step);
         input.style.maxWidth = '120px';
+        if (field.key === 'maxRounds') maxRoundsInput = input;
         const row = ui.rowbar();
         row.append(input);
         if (field.unit) {
@@ -355,6 +393,7 @@ async function mountForm(ctx, panelId) {
         wrap.append(ui.field(field.label, row), hintLine(ui, field.hint));
         body.append(wrap);
         if (field.dependsOn) childRows.push({ el: wrap, field });
+        if (field.key === 'maxRounds') maxRoundsRow = wrap;
         readers.push({
           key: field.key,
           read: () => {
@@ -385,6 +424,7 @@ async function mountForm(ctx, panelId) {
     if (problems.length) body.append(ui.msgline(`${S.problems}\n${problems.join('\n')}`, true));
     root.append(card.el);
     paintChildren();
+    paintDisabled();
   }
 
   async function load() {

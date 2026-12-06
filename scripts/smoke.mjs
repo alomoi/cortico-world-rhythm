@@ -2921,6 +2921,66 @@ console.log('panel: every page paints from real server data:');
     await childHarness.world.stop();
   }
 
+  {
+    // 「最多唤醒几次」与搭话意愿互斥：意愿开着时它灰掉、显示 0，关掉时填回记住的数字。
+    const nudgePage = rhythmPanels('zh').find((page) => page.id === 'nudge');
+    const order = nudgePage.fields.map((field) => field.key);
+    const limit = nudgePage.fields.find((field) => field.key === 'maxRounds');
+    check('the page is called 基础作息', nudgePage.title === '基础作息', nudgePage.title);
+    check('the round limit stands aside when willingness is on', limit?.disabledWhen === 'willingnessEnabled', String(limit?.disabledWhen));
+    check('it sits right under the willingness switch', order.indexOf('maxRounds') === order.indexOf('willingnessEnabled') + 1, order.join(','));
+    check('the idle gate moved to the bottom', order[order.length - 1] === 'onlyWhenIdle', order[order.length - 1]);
+
+    const shell = harness({ willingnessEnabled: true, maxRoundsBackup: 4 });
+    boot(shell);
+    const root = makeElement('div');
+    const walk = (node, visit) => {
+      visit(node);
+      for (const child of node.children ?? []) {
+        if (child && typeof child === 'object') walk(child, visit);
+      }
+    };
+    await pages.nudge.mount({
+      pageId: 'world:rhythm', panelId: 'nudge', language: 'zh', root,
+      signal: new AbortController().signal,
+      invoke: (method, args) => shell.world.webUi('zh').invoke('nudge', method, args ?? []),
+      interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+      ui: makeUi(),
+    });
+    const numbers = [];
+    walk(root, (node) => { if (node?.type === 'number') numbers.push(node); });
+    // 面板按字段顺序画，所以用字段名定位那一个数字框。
+    const numberKeys = nudgePage.fields.filter((field) => field.kind === 'number').map((field) => field.key);
+    const rounds = numbers[numberKeys.indexOf('maxRounds')];
+    const countClass = (name) => {
+      let total = 0;
+      walk(root, (node) => { if (node.classList?.contains?.(name)) total += 1; });
+      return total;
+    };
+    check('the round limit reads 0 while willingness is on', rounds?.value === '0', String(rounds?.value));
+    check('and it cannot be typed into', rounds?.disabled === true, String(rounds?.disabled));
+    check('and the whole row is dimmed', countClass('rhythm-row-off') === 1, String(countClass('rhythm-row-off')));
+
+    let willingnessNode = null;
+    walk(root, (node) => {
+      if (typeof node.onChange === 'function' && String(node.textContent ?? '').includes('搭话意愿')) willingnessNode = node;
+    });
+    willingnessNode?.toggle();
+    check('turning willingness off brings the number back', rounds?.value === '4', String(rounds?.value));
+    check('and the field becomes editable again', rounds?.disabled === false, String(rounds?.disabled));
+    check('and the row stops being dimmed', countClass('rhythm-row-off') === 0, String(countClass('rhythm-row-off')));
+    willingnessNode?.toggle();
+    check('turning it on again zeroes it again', rounds?.value === '0' && rounds?.disabled === true, `${rounds?.value}/${rounds?.disabled}`);
+
+    const parked = await shell.world.webUi('zh').invoke('nudge', 'save', [{ willingnessEnabled: true, maxRounds: 6 }]);
+    const parkedSettings = settingsOf(shell);
+    check('saving with willingness on parks the typed number', parked?.ok === true && parkedSettings.maxRounds === 0 && parkedSettings.maxRoundsBackup === 6, `${parkedSettings.maxRounds}/${parkedSettings.maxRoundsBackup}`);
+    const revived = await shell.world.webUi('zh').invoke('nudge', 'save', [{ willingnessEnabled: false, maxRounds: 4 }]);
+    const revivedSettings = settingsOf(shell);
+    check('turning it off puts a real number back', revived?.ok === true && revivedSettings.maxRounds === 4 && revivedSettings.maxRoundsBackup === 4, `${revivedSettings.maxRounds}/${revivedSettings.maxRoundsBackup}`);
+    await shell.world.stop();
+  }
+
   const channelsPage = (() => {
     const root = makeElement('div');
     const ctx = {

@@ -314,6 +314,15 @@ export class RhythmWorld implements World {
           if (!(key in SETTINGS_DEFAULTS)) continue;
           values[key] = value;
         }
+        // 「最多唤醒几次」与搭话意愿互斥：意愿开着时它按 0（不限）生效，
+        // 用户填过的数字搬进 maxRoundsBackup，关掉意愿时再填回去。
+        const rounds = Math.floor(numberIn(values.maxRounds, 0, 0, Number.MAX_SAFE_INTEGER));
+        if (values.willingnessEnabled === true) {
+          if (rounds > 0) values.maxRoundsBackup = rounds;
+          values.maxRounds = 0;
+        } else if (rounds > 0) {
+          values.maxRoundsBackup = rounds;
+        }
         const saved = saveSettings(settingsPath(this.opts.dataDir), values);
         if (saved.problems.length) return { ok: false, problems: saved.problems };
         this.settings = saved.settings;
@@ -336,7 +345,7 @@ export class RhythmWorld implements World {
         if (saved.problems.length) return { ok: false, problems: saved.problems };
         this.settings = saved.settings;
         this.settingsProblems = [];
-        this.host?.log.info('作息:设置已恢复出厂值', { keys: reset });
+        this.host?.log.info('作息:设置已恢复默认值', { keys: reset });
         this.writeStatus();
         return { ok: true, reset };
       }
@@ -1516,7 +1525,7 @@ export class RhythmWorld implements World {
     this.settingsMigrated = loaded.migrated;
     this.settingsStamp = this.settingsFileStamp(file);
     if (loaded.problems.length) {
-      this.host?.log.warn('作息:设置文件有问题，这几项先用出厂值', { problems: loaded.problems });
+      this.host?.log.warn('作息:设置文件有问题，这几项先用默认值', { problems: loaded.problems });
     }
     if (loaded.migrated.length) {
       this.host?.log.info('作息:已把旧配置里的值搬进设置文件', { keys: loaded.migrated });
