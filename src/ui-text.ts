@@ -224,7 +224,7 @@ const zh: RhythmUi = {
   contextAwareTitle: '唤醒时带上最近对话的事实',
   contextAwareDescription: '告诉桌宠「安静了多久、桌宠上次开口有没有被接」。默认开；关掉就回到最朴素的唤醒。',
   contextQuotesTitle: '上下文可能丢失时引用原话',
-  contextQuotesDescription: '只在交接后或安静很久时，引用最近一两句原话（40 字内，会剥掉渠道标记）。默认开。',
+  contextQuotesDescription: '只在交接后或安静很久时，引用最近一两句原话（最多 72 字，会剥掉渠道标记）。默认开。',
   contextStaleTitle: '多久算「上下文可能丢了」',
   contextStaleDescription: '安静超过这么多分钟就允许引用原话。缺省 120 分钟；填 0 就每次都允许。',
   lampHint: (info) => {
