@@ -961,6 +961,8 @@ async function mountText(ctx) {
   const pathRow = ui.rowbar();
   const pathText = ui.h('span');
   pathText.className = 'mono';
+  pathText.style.wordBreak = 'break-all';
+  pathText.style.fontSize = '12.5px';
   pathText.textContent = path;
   pathRow.append(pathText, ui.copyButton(path));
 
