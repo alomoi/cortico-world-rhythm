@@ -26,6 +26,8 @@ export interface PanelField {
   dependsOn?: keyof RhythmSettings;
   /** 被谁禁掉：那个开关打开时这一项灰掉、不可编辑（值原样保留）。 */
   disabledWhen?: keyof RhythmSettings;
+  /** 填 0 就是关掉的项目：数字归零时在输入框旁边挂一个小标签，看得出它此刻不工作。 */
+  zeroLabel?: 'off' | 'unlimited' | 'flat';
   /** 数字项的上下限与步长。 */
   min?: number;
   max?: number;
@@ -65,7 +67,7 @@ const ZH: PanelText = {
   },
   sleep: {
     title: '睡觉',
-    description: '睡眠与休息的时段，以及「准备睡觉 / 睡着了 / 该醒了」几条提示。',
+    description: '睡眠时段带「准备睡觉 / 睡着了 / 该醒了」三条提示；休息时段只是这段时间不唤醒，不发任何提示。',
   },
   dream: {
     title: '做梦',
@@ -100,7 +102,7 @@ const EN: PanelText = {
   },
   sleep: {
     title: 'Sleep',
-    description: 'The sleep and rest windows, plus the get-ready-for-bed / asleep / wake-up hints.',
+    description: 'The sleep window carries the get-ready-for-bed / asleep / wake-up hints; a rest window only means no waking during it, with no hints at all.',
   },
   dream: {
     title: 'Dreams',
@@ -137,12 +139,14 @@ function num(
     child?: boolean;
     dependsOn?: keyof RhythmSettings;
     disabledWhen?: keyof RhythmSettings;
+    zeroLabel?: 'off' | 'unlimited' | 'flat';
   } = {},
 ): PanelField {
   return {
     key, kind: 'number', label, hint, min, max,
     step: extra.step, unit: extra.unit, child: extra.child,
     dependsOn: extra.dependsOn, disabledWhen: extra.disabledWhen,
+    zeroLabel: extra.zeroLabel,
   };
 }
 
@@ -170,14 +174,14 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
 
   /** 唤醒：安静多久（同时是间隔基数）、叫几次、怎么拉长。 */
   const nudge: PanelField[] = [
-    num('quietMinutes', t.quietTitle, t.quietDescription, 0, 720, { unit: 'min' }),
-    num('jitter', t.jitterTitle, t.jitterDescription, 0, 0.9, { step: 0.05 }),
-    num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, 0, 96),
+    num('quietMinutes', t.quietTitle, t.quietDescription, 0, 720, { unit: 'min', zeroLabel: 'off' }),
+    num('jitter', t.jitterTitle, t.jitterDescription, 0, 0.9, { step: 0.05, zeroLabel: 'flat' }),
+    num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, 0, 96, { zeroLabel: 'unlimited' }),
     bool('willingnessEnabled', t.willingnessEnabledTitle, t.willingnessEnabledDescription),
-    // 与搭话意愿互斥的兜底：意愿开着时这一项灰掉、按 0（不限）走。
-    num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20, { disabledWhen: 'willingnessEnabled' }),
     num('willingnessMaxMinutes', t.willingnessMaxTitle, t.willingnessMaxDescription, 60, 720, { unit: 'min', child: true, dependsOn: 'willingnessEnabled' }),
     bool('willingnessHint', t.willingnessHintTitle, t.willingnessHintDescription, { child: true, dependsOn: 'willingnessEnabled' }),
+    // 与搭话意愿互斥的兜底：意愿开着时这一项灰掉、按 0（不限）走。排在意愿那一块（含子项）后面。
+    num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20, { disabledWhen: 'willingnessEnabled', zeroLabel: 'unlimited' }),
     bool('onlyWhenIdle', t.onlyWhenIdleTitle, t.onlyWhenIdleDescription),
   ];
 
@@ -195,7 +199,7 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   /** 做梦：概率、时机、上限、小本本路径。 */
   const dream: PanelField[] = [
     bool('dreamEnabled', t.dreamEnabledTitle, t.dreamEnabledDescription),
-    num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'dreamEnabled' }),
+    num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'dreamEnabled', zeroLabel: 'off' }),
     num('dreamAfterMinutes', t.dreamAfterTitle, t.dreamAfterDescription, 0, 600, { unit: 'min', child: true, dependsOn: 'dreamEnabled' }),
     num('dreamMaxPerNight', t.dreamMaxTitle, t.dreamMaxDescription, 1, 5, { child: true, dependsOn: 'dreamEnabled' }),
     text('dreamDiary', t.dreamDiaryTitle, t.dreamDiaryDescription, 'partner/dreams.md'),

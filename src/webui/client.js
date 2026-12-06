@@ -17,6 +17,9 @@ const ZH = {
   saved: '已保存，立即生效。',
   dirty: '改过还没保存。',
   reset: '恢复默认值',
+  zeroOff: '已关闭',
+  zeroUnlimited: '不限',
+  zeroFlat: '不浮动',
   resetOnly: '这一页恢复默认值',
   resetAsk: '把这一页的设置恢复成出厂值？改过的值会丢掉。',
   cancel: '取消',
@@ -114,6 +117,9 @@ const EN = {
   saved: 'Saved, effective immediately.',
   dirty: 'Unsaved changes.',
   reset: 'Reset to factory',
+  zeroOff: 'off',
+  zeroUnlimited: 'no cap',
+  zeroFlat: 'fixed',
   resetOnly: 'Reset this page',
   resetAsk: 'Reset the settings on this page to the factory values? Your changes will be lost.',
   cancel: 'Cancel',
@@ -242,6 +248,8 @@ async function mountForm(ctx, panelId) {
   let maxRoundsRow = null;
   /** 意愿开着时用户最后填的次数；关掉意愿时填回去。 */
   let roundsBackup = 0;
+  /** 归零就是关掉的项目：输入框、行、标签。 */
+  let zeroRows = [];
 
   const message = ui.msgline('');
 
@@ -313,11 +321,30 @@ async function mountForm(ctx, panelId) {
   }
 
   /** 意愿开着时次数项不参与判定：灰掉、显示 0。关掉意愿时把记住的数字填回去。 */
+  /** 数字归零就是关掉的项目：目标挂一个「已关闭 / 不限 / 不浮动」的小标签，行也跟着变淡。 */
+  function paintZero() {
+    for (const entry of zeroRows) {
+      if (entry.key === 'maxRounds') continue;
+      const zero = isZeroValue(entry.input);
+      const label = entry.field.zeroLabel === 'off' ? S.zeroOff : entry.field.zeroLabel === 'flat' ? S.zeroFlat : S.zeroUnlimited;
+      entry.mark.textContent = zero ? label : '';
+      entry.mark.style.display = zero ? '' : 'none';
+      entry.wrap.classList.toggle('rhythm-row-off', zero);
+    }
+  }
+
+  function isZeroValue(input) {
+    const raw = String(input?.value ?? '').trim();
+    if (raw === '') return false;
+    const n = Number(raw);
+    return Number.isFinite(n) && n === 0;
+  }
+
   function paintDisabled() {
     if (!maxRoundsInput || !maxRoundsRow) return;
     const off = Boolean(willingnessBox?.checked);
     maxRoundsInput.disabled = off;
-    maxRoundsRow.classList.toggle('rhythm-row-off', off);
+    maxRoundsRow.classList.toggle('rhythm-row-off', off || isZeroValue(maxRoundsInput));
   }
 
   function syncRoundsFromWillingness() {
@@ -338,6 +365,7 @@ async function mountForm(ctx, panelId) {
     const panel = (payload?.panels ?? []).find((entry) => entry.id === panelId);
     readers = [];
     childRows = [];
+    zeroRows = [];
     root.replaceChildren();
     if (!panel) {
       root.append(ui.msgline(`${S.failed}: ${panelId}`, true));
@@ -388,11 +416,20 @@ async function mountForm(ctx, panelId) {
           unit.textContent = field.unit;
           row.append(unit);
         }
+        const mark = ui.h('span', 'rhythm-zero');
+        if (field.zeroLabel) row.append(mark);
         const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
         wrap.style.marginBottom = '10px';
         wrap.append(ui.field(field.label, row), hintLine(ui, field.hint));
         body.append(wrap);
         if (field.dependsOn) childRows.push({ el: wrap, field });
+        if (field.zeroLabel) {
+          zeroRows.push({ key: field.key, input, row, mark, wrap, field });
+          input.addEventListener?.('input', paintZero);
+          input.addEventListener?.('change', paintZero);
+          input.oninput = paintZero;
+          input.onchange = paintZero;
+        }
         if (field.key === 'maxRounds') maxRoundsRow = wrap;
         readers.push({
           key: field.key,
@@ -424,6 +461,7 @@ async function mountForm(ctx, panelId) {
     if (problems.length) body.append(ui.msgline(`${S.problems}\n${problems.join('\n')}`, true));
     root.append(card.el);
     paintChildren();
+    paintZero();
     paintDisabled();
   }
 

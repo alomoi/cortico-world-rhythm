@@ -100,3 +100,11 @@
 .rhythm-panel .rhythm-row-off input {
   cursor: not-allowed;
 }
+
+/* 归零就是关掉的项目：输入框旁边那个小标签。 */
+.rhythm-panel .rhythm-zero {
+  font-size: 12px;
+  color: var(--ink-dim);
+  margin-left: 2px;
+  white-space: nowrap;
+}

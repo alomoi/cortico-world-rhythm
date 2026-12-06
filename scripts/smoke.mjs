@@ -2933,6 +2933,31 @@ console.log('panel: every page paints from real server data:');
   await legacy.world.stop();
 }
 
+{
+  // 数字归零 = 关掉：页面上要看得出来（不能只靠提示里那句话）。
+  const zeroShell = harness({ quietMinutes: 0, dailyCap: 0 });
+  boot(zeroShell);
+  const zeroRoot = makeElement('div');
+  await pages.nudge.mount({
+    pageId: 'world:rhythm', panelId: 'nudge', language: 'zh', root: zeroRoot,
+    signal: new AbortController().signal,
+    invoke: (method, args) => zeroShell.world.webUi('zh').invoke('nudge', method, args ?? []),
+    interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+    ui: makeUi(),
+  });
+  const zeroTexts = [];
+  const sealed = (node, visit) => {
+    visit(node);
+    for (const child of node.children ?? []) if (child && typeof child === 'object') sealed(child, visit);
+  };
+  sealed(zeroRoot, (node) => {
+    if (node?.classList?.contains?.('rhythm-zero') && String(node.textContent ?? '').trim()) zeroTexts.push(String(node.textContent).trim());
+  });
+  check('a zero quiet timer says it is off', zeroTexts.includes('已关闭'), zeroTexts.join('|'));
+  check('a zero daily cap says there is no cap', zeroTexts.includes('不限'), zeroTexts.join('|'));
+  await zeroShell.world.stop();
+}
+
   {
     // 「最多唤醒几次」与搭话意愿互斥：意愿开着时它灰掉、显示 0，关掉时填回记住的数字。
     const nudgePage = rhythmPanels('zh').find((page) => page.id === 'nudge');
@@ -2940,8 +2965,11 @@ console.log('panel: every page paints from real server data:');
     const limit = nudgePage.fields.find((field) => field.key === 'maxRounds');
     check('the page is called 基础作息', nudgePage.title === '基础作息', nudgePage.title);
     check('the round limit stands aside when willingness is on', limit?.disabledWhen === 'willingnessEnabled', String(limit?.disabledWhen));
-    check('it sits right under the willingness switch', order.indexOf('maxRounds') === order.indexOf('willingnessEnabled') + 1, order.join(','));
+    check('it sits under the whole willingness block', order.indexOf('maxRounds') === order.indexOf('willingnessHint') + 1, order.join(','));
     check('the idle gate moved to the bottom', order[order.length - 1] === 'onlyWhenIdle', order[order.length - 1]);
+    const zeroOf = (key) => nudgePage.fields.find((field) => field.key === key)?.zeroLabel;
+    check('a zero quiet timer is marked as off', zeroOf('quietMinutes') === 'off', String(zeroOf('quietMinutes')));
+    check('a zero cap reads as no cap', zeroOf('dailyCap') === 'unlimited' && zeroOf('maxRounds') === 'unlimited', `${zeroOf('dailyCap')}/${zeroOf('maxRounds')}`);
 
     const shell = harness({ willingnessEnabled: true, maxRoundsBackup: 4 });
     boot(shell);
@@ -2971,7 +2999,8 @@ console.log('panel: every page paints from real server data:');
     };
     check('the round limit reads 0 while willingness is on', rounds?.value === '0', String(rounds?.value));
     check('and it cannot be typed into', rounds?.disabled === true, String(rounds?.disabled));
-    check('and the whole row is dimmed', countClass('rhythm-row-off') === 1, String(countClass('rhythm-row-off')));
+    const dimBase = countClass('rhythm-row-off');
+    check('and the whole row is dimmed', dimBase >= 1, String(dimBase));
 
     let willingnessNode = null;
     walk(root, (node) => {
@@ -2980,9 +3009,10 @@ console.log('panel: every page paints from real server data:');
     willingnessNode?.toggle();
     check('turning willingness off brings the number back', rounds?.value === '4', String(rounds?.value));
     check('and the field becomes editable again', rounds?.disabled === false, String(rounds?.disabled));
-    check('and the row stops being dimmed', countClass('rhythm-row-off') === 0, String(countClass('rhythm-row-off')));
+    check('and the row stops being dimmed', countClass('rhythm-row-off') === dimBase - 1, `${countClass('rhythm-row-off')}/${dimBase}`);
     willingnessNode?.toggle();
     check('turning it on again zeroes it again', rounds?.value === '0' && rounds?.disabled === true, `${rounds?.value}/${rounds?.disabled}`);
+    check('and dims it again', countClass('rhythm-row-off') === dimBase, `${countClass('rhythm-row-off')}/${dimBase}`);
 
     const parkedSave = await shell.world.webUi('zh').invoke('nudge', 'save', [{ willingnessEnabled: true, maxRounds: 6 }]);
     const parkedSettings = settingsOf(shell);
