@@ -290,6 +290,8 @@ async function mountForm(ctx, panelId, options = {}) {
   let readers = [];
   /** 有从属关系的那些行：父项一关，它们就变淡。 */
   let childRows = [];
+  /** 字段声明，用来顺着 dependsOn 往上找祖先。 */
+  const decls = new Map();
   /** 搭话意愿与「最多唤醒几次」互斥：意愿开着时后者灰掉、按 0 走。 */
   let willingnessBox = null;
   let maxRoundsInput = null;
@@ -359,12 +361,21 @@ async function mountForm(ctx, panelId, options = {}) {
     return reader ? reader.read() : undefined;
   }
 
+  /** 从属链是不是一路开着（支持「探针 ← 场景感知」这种两层）。 */
+  function chainOn(field) {
+    let cursor = field;
+    for (let step = 0; step < 4; step += 1) {
+      if (!cursor?.dependsOn) return true;
+      if (valueOf(cursor.dependsOn) !== true) return false;
+      cursor = decls.get(cursor.dependsOn);
+    }
+    return true;
+  }
+
   /** 从属行：缩进在 CSS 里，这里只管「父项关着就变淡」。 */
   function paintChildren() {
     for (const row of childRows) {
-      const parent = row.field.dependsOn ? valueOf(row.field.dependsOn) : undefined;
-      const dim = row.field.dependsOn ? !parent : false;
-      row.el.classList.toggle('rhythm-child-off', Boolean(dim));
+      row.el.classList.toggle('rhythm-child-off', !chainOn(row.field));
     }
   }
 
@@ -425,6 +436,7 @@ async function mountForm(ctx, panelId, options = {}) {
     const body = card.body;
 
     for (const field of panel.fields) {
+      decls.set(field.key, field);
       const current = values[field.key];
       if (field.kind === 'switch') {
         const box = ui.checkbox(field.label, {

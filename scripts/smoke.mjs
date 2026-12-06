@@ -3009,6 +3009,40 @@ console.log('panel: every page paints from real server data:');
   }
 
 {
+  // 两层从属：探测器关着时，「多久没输入」也要跟着变淡。
+  const nested = harness({ awayDetection: true, awayIdleProbe: false });
+  await boot(nested);
+  const root = makeElement('div');
+  const walk = (node, visit) => {
+    visit(node);
+    for (const child of node.children ?? []) {
+      if (child && typeof child === 'object') walk(child, visit);
+    }
+  };
+  const countClass = (name) => {
+    let total = 0;
+    walk(root, (node) => { if (node.classList?.contains?.(name)) total += 1; });
+    return total;
+  };
+  await pages.away.mount({
+    pageId: 'world:rhythm', panelId: 'away', language: 'zh', root,
+    signal: new AbortController().signal,
+    invoke: (method, args) => nested.world.webUi('zh').invoke('away', method, args ?? []),
+    interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+    ui: makeUi(),
+  });
+  check('away: four rows hang off switches', countClass('rhythm-child') === 4, String(countClass('rhythm-child')));
+  check('away: with the probe off only its own row is dimmed', countClass('rhythm-child-off') === 1, String(countClass('rhythm-child-off')));
+  let detectionNode = null;
+  walk(root, (node) => {
+    if (typeof node.onChange === 'function' && String(node.textContent ?? '').includes('探测主人在不在')) detectionNode = node;
+  });
+  detectionNode?.toggle();
+  check('away: turning the top switch off dims all four', countClass('rhythm-child-off') === 4, String(countClass('rhythm-child-off')));
+  await nested.world.stop();
+}
+
+{
   // 1.1.x 写下的文件：意愿开着、次数还是 3。启动时要把它收进备份键，不能“界面不限、逻辑停在第三次”。
   const legacy = harness({ maxRounds: 3, willingnessEnabled: true });
   check('the file starts with the old pair', settingsOf(legacy).maxRounds === 3, String(settingsOf(legacy).maxRounds));
