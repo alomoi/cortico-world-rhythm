@@ -67,6 +67,8 @@ export interface RhythmUi {
   sleepHintDescription: string;
   bedtimeGraceTitle: string;
   bedtimeGraceDescription: string;
+  sleepJitterTitle: string;
+  sleepJitterDescription: string;
   wakeHintTitle: string;
   wakeHintDescription: string;
   wakeGapTitle: string;
@@ -168,6 +170,8 @@ const zh: RhythmUi = {
   sleepHintDescription: '到点先发一句「该准备睡觉了」（留出说晚安的余地），隔一段宽限期再发「睡着了」，早上发一句「该醒了」，让桌宠自己决定用不用 pet_act 躺下或站起来。文案在 data/rhythm/messages.json 里改。只在启用了睡眠时段时生效。',
   bedtimeGraceTitle: '上床到入睡的宽限期（分钟）',
   bedtimeGraceDescription: '「该准备睡觉了」之后隔多少分钟才真正入睡；这几分钟里桌宠可以正常道晚安、收尾，不算被吵醒，也还没开始做梦。缺省 20 分钟；0 表示两段合成一段（旧行为）。',
+  sleepJitterTitle: '上床与起床的浮动（分钟）',
+  sleepJitterDescription: '每晚各往后挪一点点，只晚不早：这个值越大，桌宠上床和起床越没准点。「正式入睡」跟着浮动后的预告顺延，不单独浮动；休息时段不受影响。0 表示不浮动（缺省）。',
   wakeHintTitle: '被吵醒时提示桌宠',
   wakeHintDescription: '睡眠时段里有人来找桌宠时，搭着这一轮给桌宠一句「你被吵醒了」，由桌宠自己决定要不要有点起床气。超过设置的「提示保鲜期」没搭上车就作废，不会事后突然冒出来。',
   wakeGapTitle: '同一场打扰的合并间隔',
@@ -283,6 +287,8 @@ const en: RhythmUi = {
   sleepHintDescription: 'A "get ready for bed" line when the window starts (leaving room to say goodnight), a "you fall asleep" line after the grace period, and a "you woke up" line in the morning, so the bot may lie down or stand up with its own action. Edit the wording in data/rhythm/messages.json. Only active when a sleep window is set.',
   bedtimeGraceTitle: 'Grace period before falling asleep (minutes)',
   bedtimeGraceDescription: 'Minutes between "get ready for bed" and actually falling asleep. During it the bot can say goodnight normally: it is not counted as interrupted and no dream starts yet. Default 20; 0 merges the two into one (old behaviour).',
+  sleepJitterTitle: 'Drift on going to bed and waking up (minutes)',
+  sleepJitterDescription: 'Each night is pushed back a little, never earlier: the bigger this is, the less punctual bedtime and waking up get. Falling asleep follows the drifted bedtime, it does not drift on its own; rest windows are unaffected. 0 means no drift (default).',
   wakeHintTitle: 'Tell the bot it was woken',
   wakeHintDescription: 'When someone talks to the bot during the sleep window, a "you were woken up" line rides along with that turn; being grumpy is its own call. Dropped if it cannot join within the configured hint freshness, so it never shows up late.',
   wakeGapTitle: 'Merge window for one interruption',

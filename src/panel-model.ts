@@ -191,6 +191,7 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     text('restWindows', t.restTitle, t.restDescription, '12:30-14:00'),
     bool('sleepHint', t.sleepHintTitle, t.sleepHintDescription),
     num('bedtimeGraceMinutes', t.bedtimeGraceTitle, t.bedtimeGraceDescription, 0, 60, { unit: 'min', child: true, dependsOn: 'sleepWindow' }),
+    num('sleepJitterMinutes', t.sleepJitterTitle, t.sleepJitterDescription, 0, 120, { unit: 'min', zeroLabel: 'flat' }),
     bool('wakeHint', t.wakeHintTitle, t.wakeHintDescription),
     num('wakeGapMinutes', t.wakeGapTitle, t.wakeGapDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'wakeHint' }),
     num('wakeHintSeconds', t.wakeHintSecondsTitle, t.wakeHintSecondsDescription, 0, 600, { unit: 's', child: true, dependsOn: 'wakeHint' }),

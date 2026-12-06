@@ -152,6 +152,7 @@ interface Limits {
   skipChance: number;
   sleepHint: boolean;
   bedtimeGraceMinutes: number;
+  sleepJitterMinutes: number;
   wakeHint: boolean;
   wakeGapMinutes: number;
   wakeHintSeconds: number;
@@ -199,6 +200,8 @@ export class RhythmWorld implements World {
   private lastWindow: 'sleep' | 'rest' | null = null;
   /** 今夜宽限期的截止时刻（epoch ms）；0 表示今夜不分两段（或还没进入睡眠时段）。 */
   private graceDeadline = 0;
+  /** 这一夜「该准备睡觉了」真正要发的时刻（含浮动），0 表示还没算。 */
+  private bedtimeAt = 0;
   /** 概率跳过时压制到这一刻（epoch ms）。 */
   private suppressedUntil = 0;
   /**
@@ -469,10 +472,11 @@ export class RhythmWorld implements World {
       // 重启时已经在睡眠时段里：不补发「该睡了」，但把这一夜记成已发，免得下次进入又发。
       // 睡着了没有交给 tick 里的 maybeFallAsleep 判断（宽限期过了就直接算睡了）。
       const key = this.nightKeyOf(opening.window, now);
+      this.bedtimeAt = this.windowStartAt(opening.window, now) + this.sleepShift(opening.window, now, 'bedtime');
       if (this.state.sleep.nightKey !== key) {
         this.state.sleep = {
           nightKey: key,
-          sleepHintSent: true,
+          sleepHintSent: now >= this.bedtimeAt,
           asleepAt: null,
           wakeHintSent: false,
           wokeCount: 0,
@@ -897,6 +901,7 @@ export class RhythmWorld implements World {
       skipChance: numberIn(s.skipChance, 0, 0, 1),
       sleepHint: s.sleepHint !== false,
       bedtimeGraceMinutes: Math.floor(numberIn(s.bedtimeGraceMinutes, DEFAULT_BEDTIME_GRACE_MINUTES, 0, 60)),
+      sleepJitterMinutes: Math.floor(numberIn(s.sleepJitterMinutes, 0, 0, 120)),
       wakeHint: s.wakeHint !== false,
       wakeGapMinutes: Math.floor(numberIn(s.wakeGapMinutes, 30, 1, 240)),
       wakeHintSeconds: Math.floor(numberIn(s.wakeHintSeconds, DEFAULT_WAKE_HINT_SECONDS, 10, 300)),
@@ -939,8 +944,13 @@ export class RhythmWorld implements World {
   /** 当前是否处在不唤醒的时段。 */
   private currentWindow(nowMs: number): { kind: 'sleep' | 'rest'; window: ClockWindow } | null {
     const minute = minutesOfDay(nowMs, this.opts.timezone);
-    const sleep = matchWindow(minute, this.sleepWindows);
-    if (sleep) return { kind: 'sleep', window: sleep };
+    // 睡眠时段按「这一刻往前推到的那个起点」算，末端再加上「该醒了」的浮动。
+    for (const sleep of this.sleepWindows) {
+      const startAt = this.windowStartAt(sleep, nowMs);
+      const span = (((sleep.end - sleep.start) + 1440) % 1440) * 60_000;
+      const endAt = startAt + span + this.sleepShift(sleep, nowMs, 'wake');
+      if (nowMs >= startAt && nowMs < endAt) return { kind: 'sleep', window: sleep };
+    }
     const rest = matchWindow(minute, this.restWindows);
     if (rest) return { kind: 'rest', window: rest };
     return null;
@@ -1127,6 +1137,7 @@ export class RhythmWorld implements World {
         this.enterWindow(windowNow, now);
       }
       if (windowNow.kind === 'sleep') {
+        this.maybeSendBedtime(windowNow.window, now);
         // 先看有没有人说话、再判是否到点：刚进窗口那一刻有人回晚安，也得先被记下来。
         const latest = this.latestPersonActivity();
         if (latest.at > this.lastActivitySeen) {
@@ -1214,13 +1225,16 @@ export class RhythmWorld implements World {
       return;
     }
     const key = this.nightKeyOf(windowNow.window, now);
+    if (this.bedtimeAt <= 0) {
+      this.bedtimeAt = this.windowStartAt(windowNow.window, now) + this.sleepShift(windowNow.window, now, 'bedtime');
+    }
     const limits = this.limits();
     const grace = this.graceMinutes(windowNow.window, limits);
     if (this.state.sleep.nightKey !== key) {
       this.state.sleep = {
         nightKey: key,
         sleepHintSent: false,
-        asleepAt: grace > 0 ? null : new Date(now).toISOString(),
+        asleepAt: null,
         wakeHintSent: false,
         wokeCount: 0,
         lastWokeAt: null,
@@ -1230,11 +1244,10 @@ export class RhythmWorld implements World {
         dreams: [],
       };
       // 宽限期为 0（或窗口太短）就不分两段：直接说「睡着了」并当场开始这一夜。
-      this.graceDeadline = grace > 0 ? this.graceDeadlineFor(windowNow.window, now, grace) : now;
-      if (grace <= 0) this.planDream(windowNow.window, now, limits);
+      this.bedtimeAt = this.windowStartAt(windowNow.window, now) + this.sleepShift(windowNow.window, now, 'bedtime');
+      this.graceDeadline = this.graceDeadlineFor(windowNow.window, now, grace);
       this.persist();
-      if (limits.sleepHint) this.sendHintAfterProbe(grace > 0 ? 'bedtime' : 'sleep', now);
-      this.state.sleep.sleepHintSent = true;
+      // 提示不在这里发：有浮动时这一刻还没到「该准备睡觉了」，交给 maybeSendBedtime。
     }
     host?.log.info('作息:进入睡眠时段', {
       night: key,
@@ -1248,6 +1261,34 @@ export class RhythmWorld implements World {
    * 这一夜的宽限期（分钟）。
    * 窗口太短（睡不满宽限期加 10 分钟）就不分两段：刚说完「睡着了」就醒，比不说更别扭。
    */
+  /**
+   * 一夜的浮动偏移（毫秒）：只往后，不提前；同一夜同一个值，重启之后也不变。
+   * 由「这一夜的键 + 用途」派生，不用存盘，也不占用 Math.random。
+   */
+  private sleepShift(window: ClockWindow, nowMs: number, salt: 'bedtime' | 'wake'): number {
+    const span = Math.max(0, Math.floor(this.limits().sleepJitterMinutes)) * 60_000;
+    if (span <= 0) return 0;
+    const key = `${this.nightKeyOf(window, nowMs)}:${salt}`;
+    let hash = 2166136261;
+    for (let i = 0; i < key.length; i += 1) {
+      hash ^= key.charCodeAt(i);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return Math.round(((hash % 10_000) / 10_000) * span);
+  }
+
+  /** 到点才发「该准备睡觉了」；浮动把这一刻往后推，正式入睡跟着顺延。 */
+  private maybeSendBedtime(window: ClockWindow, now: number): void {
+    if (this.state.sleep.sleepHintSent) return;
+    if (this.bedtimeAt > 0 && now < this.bedtimeAt) return;
+    const limits = this.limits();
+    const grace = this.graceMinutes(window, limits);
+    // 宽限期为 0 时只有一条「睡着了」，那条由 fallAsleep 发，这里只记一下别重复。
+    if (grace > 0 && limits.sleepHint) this.sendHintAfterProbe('bedtime', now);
+    this.state.sleep.sleepHintSent = true;
+    this.persist();
+  }
+
   private graceMinutes(window: ClockWindow, limits: Limits): number {
     const grace = Math.max(0, Math.floor(limits.bedtimeGraceMinutes));
     if (grace <= 0) return 0;
@@ -1265,8 +1306,8 @@ export class RhythmWorld implements World {
 
   /** 今夜宽限期的截止时刻；没有分两段则为 0。窗口中间重启也按窗口起点算，不推迟入睡。 */
   private graceDeadlineFor(window: ClockWindow, now: number, grace: number): number {
-    if (grace <= 0) return 0;
-    return this.windowStartAt(window, now) + grace * 60_000;
+    const base = this.bedtimeAt > 0 ? this.bedtimeAt : this.windowStartAt(window, now);
+    return base + grace * 60_000;
   }
 
   /**
@@ -1275,16 +1316,10 @@ export class RhythmWorld implements World {
    */
   private maybeFallAsleep(window: ClockWindow, now: number): void {
     if (this.graceDeadline <= 0) {
-      // 重启后落在这个时段里：宽限期已过就直接入睡，还在里面就按窗口起点接着等。
       const grace = this.graceMinutes(window, this.limits());
-      const deadline = this.graceDeadlineFor(window, now, grace);
-      if (grace <= 0 || (deadline > 0 && now >= deadline)) {
-        this.fallAsleep(window, now, now);
-        return;
-      }
-      this.graceDeadline = deadline;
+      this.graceDeadline = this.graceDeadlineFor(window, now, grace);
     }
-    if (now >= this.graceDeadline) this.fallAsleep(window, now, now);
+    if (this.graceDeadline > 0 && now >= this.graceDeadline) this.fallAsleep(window, now, now);
   }
 
   /** 正式入睡：发「睡着了」，从这一刻起才做梦、才数被吵醒。 */
@@ -1310,6 +1345,7 @@ export class RhythmWorld implements World {
     const host = this.host;
     const was = this.lastWindow;
     this.lastWindow = null;
+    this.bedtimeAt = 0;
     if (was === 'rest') {
       host?.log.info('作息:休息时段结束，安静计时重新开始', { quietMinutes: limits.quietMinutes });
     } else {

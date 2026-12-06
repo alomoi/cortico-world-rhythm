@@ -40,6 +40,7 @@ export interface RhythmSettings {
   sleepHint: boolean;
   /** 入睡预告与真正入睡之间的宽限期（分钟）；0 = 两段合成一段。 */
   bedtimeGraceMinutes: number;
+  sleepJitterMinutes: number;
   /** 被吵醒时的兜底提示。 */
   wakeHint: boolean;
   /** 同一场打扰的合并间隔（分钟）。 */
@@ -107,6 +108,7 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   skipChance: 0,
   sleepHint: true,
   bedtimeGraceMinutes: 20,
+  sleepJitterMinutes: 0,
   wakeHint: true,
   wakeGapMinutes: 30,
   wakeHintSeconds: 90,
@@ -145,7 +147,7 @@ export function settingsPath(dataDir: string): string {
 
 const NUMBER_KEYS = new Set<keyof RhythmSettings>([
   'quietMinutes', 'maxRounds', 'maxRoundsBackup', 'jitter', 'dailyCap',
-  'willingnessMaxMinutes', 'skipChance', 'bedtimeGraceMinutes', 'wakeGapMinutes',
+  'willingnessMaxMinutes', 'skipChance', 'bedtimeGraceMinutes', 'sleepJitterMinutes', 'wakeGapMinutes',
   'wakeHintSeconds', 'contextStaleMinutes', 'awayIdleMinutes',
   'dreamChance', 'dreamAfterMinutes', 'dreamMaxPerNight',
 ]);

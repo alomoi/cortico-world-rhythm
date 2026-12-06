@@ -1028,6 +1028,36 @@ console.log('sleep messages:');
   await h.world.stop();
 }
 
+console.log('sleep drift: the night starts and ends a little late:');
+{
+  at('2026-11-02T21:59:00+08:00');
+  const h = harness({ sleepWindow: '22:00-08:00', sleepJitterMinutes: 60, bedtimeGraceMinutes: 20 });
+  await boot(h);
+  const clockOf = (hint) => {
+    const found = /(\d{2}:\d{2})/.exec(String(hint.spec.render()));
+    return found ? found[1] : '';
+  };
+  const minutesOf = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+
+  check('nothing is said before the window starts', h.hints.length === 0);
+
+  const seen = {};
+  for (let i = 0; i < 700; i += 1) {
+    advance(1);
+    h.world.tick();
+    for (const hint of h.hints) {
+      const kind = hint.spec.meta.kind;
+      if (!(kind in seen)) seen[kind] = clockOf(hint);
+    }
+  }
+
+  check('there are exactly three hints for the night', h.hints.length === 3, h.hints.map((x) => x.spec.meta.kind).join(','));
+  check('the bedtime hint lands inside the drift', Boolean(seen.bedtime) && seen.bedtime >= '22:00' && seen.bedtime <= '23:01', seen.bedtime);
+  check('falling asleep follows the drifted bedtime', Boolean(seen.sleep) && minutesOf(seen.sleep) - minutesOf(seen.bedtime) === 20, `${seen.bedtime} -> ${seen.sleep}`);
+  check('waking up lands inside the drift', Boolean(seen.wake) && seen.wake >= '08:00' && seen.wake <= '09:01', seen.wake);
+  await h.world.stop();
+}
+
 console.log('sleep runs straight into a rest window:');
 {
   at('2026-11-02T21:50:00+08:00');
