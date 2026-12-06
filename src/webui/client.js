@@ -102,18 +102,21 @@ const ZH = {
   channelsBad: '渠道表没保存：',
   channelsPath: '渠道表存在',
   // 文案页
-  textTitle: '提示词正文在文件里',
+  textTitle: '作息提示',
+  textIntro: [
+    '这里是作息在几个固定时刻对桌宠说的话：该准备睡了、睡着了、该醒了、被吵醒时说什么、做梦时给它的题目，以及长时间没人理它时那几句情绪。',
+    '照着现在的口气改就行——一件事、一句话；不用写渠道名（它会自己换成「微信」「QQ」这类），想让它知道时间就写 {at}。',
+  ],
   textBody: [
-    '文案文件第一次用到时会自动生成，之后插件只在里面补缺失的键，你自己改过的句子一个字都不会动。',
+    '这个文件第一次用到时会自动生成，之后插件只在里面补缺失的键，你自己改过的句子一个字都不会动。',
     '改完不用重启：下一次提示时就读新的一行。',
-    '想全改回出厂句子，用页面下面的「恢复默认文案」。',
+    '想全改回出厂句子，用上面的「恢复默认文案」。',
   ],
   textKinds: '一共这几段',
   textReload: '把缺的键补回来',
   textReloadDone: '补齐了；现有内容没动。',
   textPath: '文件位置',
   textPlaceholders: '能用的占位符：',
-  textNoName: '没有提供「{user}」这类称呼占位符：提示词里不假设桌宠身边有一个固定的主人，它认识的人写进正文会更稳。',
   textLimit: (n) => `每条最多 ${n} 字。`,
   textFieldBedtime: '该准备睡觉了',
   textFieldSleep: '睡着了',
@@ -215,18 +218,21 @@ const EN = {
   channelsSave: 'Save the channel table',
   channelsBad: 'The channel table was not saved: ',
   channelsPath: 'The table lives in',
-  textTitle: 'The prompt texts live in a file',
+  textTitle: 'Rhythm wording',
+  textIntro: [
+    'These are the lines the rhythm says to the pet at a few fixed moments: time to get ready for bed, asleep, time to wake up, what to say when it is woken, the prompt for a dream, and the few lines about a long silence.',
+    'Write them the way the current ones are written - one thing, one sentence. No channel names: it substitutes "WeChat", "QQ" and the like itself. Write {at} where the time should appear.',
+  ],
   textBody: [
-    'The wording file is created on first use. Later the plugin only adds missing keys; a sentence you edited is never overwritten.',
+    'The file is created on first use. Later the plugin only adds missing keys; a sentence you edited is never overwritten.',
     'No restart needed: the next hint reads the file as it is.',
-    'To go back to the factory wording, use the reset button at the bottom.',
+    'To go back to the factory wording, use the reset button above.',
   ],
   textKinds: 'The sections',
   textReload: 'Add the missing keys back',
   textReloadDone: 'Done; existing content untouched.',
   textPath: 'File',
   textPlaceholders: 'Placeholders you can use: ',
-  textNoName: 'No "{user}"-style placeholder is offered: the prompt never assumes a fixed owner, and naming the people it knows works better.',
   textLimit: (n) => `Up to ${n} characters each.`,
   textFieldBedtime: 'Getting ready for bed',
   textFieldSleep: 'Asleep',
@@ -800,25 +806,13 @@ async function mountText(ctx) {
   const card = ui.sheet({ title: S.textTitle });
 
   const intro = ui.h('div');
-  for (const line of S.textBody) {
+  for (const line of S.textIntro) {
     const p = ui.h('div');
     p.style.marginBottom = '6px';
     p.textContent = line;
     intro.append(p);
   }
   card.body.append(intro);
-
-  const path = payload.paths?.messages ?? '';
-  const pathRow = ui.rowbar();
-  const pathText = ui.h('span');
-  pathText.className = 'mono';
-  pathText.textContent = path;
-  pathRow.append(pathText, ui.copyButton(path));
-  card.body.append(hintLine(ui, S.textPath), pathRow);
-
-  card.body.append(hintLine(ui, `${S.textPlaceholders}${placeholders.join('  ')}`));
-  card.body.append(hintLine(ui, S.textNoName));
-  card.body.append(hintLine(ui, S.textLimit(limits.entry)));
 
   const fields = {};
   const message = ui.msgline('');
@@ -962,6 +956,30 @@ async function mountText(ctx) {
   const buttons = ui.rowbar();
   buttons.append(saveButton, resetButton, reloadButton);
   card.body.append(buttons, message);
+
+  const path = payload.paths?.messages ?? '';
+  const pathRow = ui.rowbar();
+  const pathText = ui.h('span');
+  pathText.className = 'mono';
+  pathText.textContent = path;
+  pathRow.append(pathText, ui.copyButton(path));
+
+  const notes = ui.h('div');
+  notes.style.marginTop = '22px';
+  for (const line of S.textBody) {
+    const p = ui.h('div', 'rhythm-hint');
+    p.style.marginBottom = '4px';
+    p.textContent = line;
+    notes.append(p);
+  }
+
+  card.body.append(
+    notes,
+    hintLine(ui, S.textPath),
+    pathRow,
+    hintLine(ui, `${S.textPlaceholders}${placeholders.join('  ')}`),
+    hintLine(ui, S.textLimit(limits.entry)),
+  );
   root.append(card.el);
 }
 

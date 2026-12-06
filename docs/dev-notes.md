@@ -348,7 +348,7 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 | `src/model-text.ts` | 给模型看的正文：开场、事实行、引用渲染、收尾（渠道中性，不写「气泡」「微信」） |
 | `src/messages.ts` | `messages.json`：五种提示的模板、占位符、只补缺失键的迁移 |
 | `src/panel-model.ts` | 八个面板页的字段模型（key/kind/label/hint），服务端算好标签 |
-| `src/webui/client.js` | 浏览器侧面板（纯 ESM，无 import，自带 zh/en；状态页/表单页/渠道三格表/文案编辑器） |
+| `src/webui/client.js` | 浏览器侧面板（纯 ESM，无 import，自带 zh/en；状态页/表单页/渠道三格表/作息提示编辑器） |
 | `src/presence.ts` | 锁屏与空闲探测（PowerShell 内联 C#，5 秒缓存） |
 | `src/diagnostics.ts` | 诊断模式：`diagnostics.json` + `debug.log`（256KB 轮转） |
 | `src/state.ts` | `state.json`：今日计数、睡眠会话、搭话意愿、`lastSaid`（它最后说了什么，跨重启）、`lastDream`（上次梦境）；原子写 |
@@ -403,5 +403,5 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 旧断言一条都不许改（文案重构那种必须改的，要在提交信息里写清为什么）。新增的匹配一律写成通用规则，
 不写 `if (channel === 'qq-final')` 这种把某一家的怪癖烧进主流程的东西。
 
-**调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（599 条断言）、
+**调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（602 条断言）、
 `check.mjs --write`（改了工具/事件声明后重写 `describe.json`）。

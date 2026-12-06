@@ -124,6 +124,20 @@ function isLegacyDefault(language: MessageLanguage, kind: HintKind, value: unkno
 }
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+/**
+ * 1.2.0 之前出厂文案拿 `{user}` 当称呼；现在提示词里不假设身边有个固定的主人，
+ * 所以文件里还留着这个占位符的，一律换成 `ta` / `the person`。
+ */
+function dropLegacyUser(language: MessageLanguage, text: string): string {
+  if (!text.includes('{user}')) return text;
+  return text.split('{user}').join(language === 'zh' ? 'ta' : 'the person');
+}
+
+/** 这份「做梦的类型词」有没有旧版本留下的 `{user}`。 */
+function hasLegacyUserEntry(value: unknown): boolean {
+  return Array.isArray(value) && value.some((item) => typeof item === 'string' && item.includes('{user}'));
+}
+
 
 /** 文案文件路径。 */
 export function messagesPath(dataDir: string): string {
@@ -156,7 +170,13 @@ function normalize(raw: unknown): { messages: RhythmMessages; problems: string[]
       if (value === undefined) continue;
       if (!isText(value)) problems.push(`${language}.${kind} must be a non-empty string`);
       else if (isLegacyDefault(language, kind, value)) out[language][kind] = DEFAULT_MESSAGES[language][kind];
-      else out[language][kind] = value;
+      else out[language][kind] = dropLegacyUser(language, value);
+    }
+    const types = (table as Record<string, unknown>).dreamTypes;
+    if (Array.isArray(types) && types.every(isText)) out[language].dreamTypes = types.map((word) => dropLegacyUser(language, word));
+    const lines = (table as Record<string, unknown>).willing;
+    if (Array.isArray(lines) && lines.length > 0 && lines.every(isText)) {
+      out[language].willing = isLegacyWilling(language, lines) ? DEFAULT_MESSAGES[language].willing : lines.map((line) => dropLegacyUser(language, line));
     }
   }
   return { messages: out, problems };
@@ -202,6 +222,25 @@ export function loadMessages(file: string): { messages: RhythmMessages; problems
         if (isLegacyWilling(language, target.willing)) {
           target.willing = DEFAULT_MESSAGES[language].willing;
           changed = true;
+        }
+        // 旧版本把称呼写成 `{user}`：文件里剩下的都换成 ta / the person
+        for (const kind of HINT_KINDS) {
+          const text = target[kind];
+          if (typeof text === 'string' && text.includes('{user}')) {
+            target[kind] = dropLegacyUser(language, text);
+            changed = true;
+          }
+        }
+        if (hasLegacyUserEntry(target.dreamTypes)) {
+          target.dreamTypes = (target.dreamTypes as string[]).map((word) => dropLegacyUser(language, word));
+          changed = true;
+        }
+        if (Array.isArray(target.willing)) {
+          const fixed = (target.willing as string[]).map((line) => (typeof line === 'string' ? dropLegacyUser(language, line) : line));
+          if (fixed.some((line, index) => line !== (target.willing as unknown[])[index])) {
+            target.willing = fixed;
+            changed = true;
+          }
         }
       }
       if (changed) {

@@ -3770,10 +3770,22 @@ console.log('wording page: the reader can rewrite the hints:'); {
   const messagesFile = join(h.dir, 'deployment', 'data', 'rhythm', 'messages.json');
   const readMessages = () => JSON.parse(readFileSync(messagesFile, 'utf8'));
 
+  check('the page is called rhythm wording', rhythmPanels('zh').find((one) => one.id === 'text')?.title === '作息提示');
   check('the wording page hands over the five hints', Object.keys(page.messages?.texts ?? {}).length === 5, Object.keys(page.messages?.texts ?? {}).join(','));
   check('and the four willingness lines', (page.messages?.willing ?? []).length === 4, String((page.messages?.willing ?? []).length));
   check('the placeholders offered never name a person', !(page.messages?.placeholders ?? []).includes('{user}'), (page.messages?.placeholders ?? []).join(' '));
   check('the factory dream text does not name one either', !String(page.messages?.defaults?.dream ?? '').includes('{user}'));
+
+  // 旧文件里把称呼写成 {user}：读进来就换成 ta，文件也顺手改好
+  const legacyBag = readMessages();
+  legacyBag.zh.dream = legacyBag.zh.dream.replace('角色（ta、', '角色（{user}、');
+  legacyBag.zh.dreamTypes = legacyBag.zh.dreamTypes.map((word) => (word === '关于ta的' ? '关于{user}的' : word));
+  writeFileSync(messagesFile, `${JSON.stringify(legacyBag, null, 2)}\n`, 'utf8');
+  const legacyWorld = harness({ quietMinutes: 10, sleepWindow: '22:00-08:00', bedtimeGraceMinutes: 0 }, { dir: h.dir });
+  await boot(legacyWorld);
+  const legacyPage = await legacyWorld.world.webUi('zh').invoke('text', 'load', []);
+  check('a legacy {user} in the dream text becomes ta', String(legacyPage.messages?.texts?.dream ?? '').includes('角色（ta、') && !String(legacyPage.messages?.texts?.dream ?? '').includes('{user}'));
+  check('and the same in the dream types', (readMessages().zh.dreamTypes ?? []).includes('关于ta的'), (readMessages().zh.dreamTypes ?? []).join(','));
 
   const patched = await ui.invoke('text', 'text.save', [{ woken: '[{at}] [作息] 你被{by}吵醒了，今夜第 {count} 次，继续睡吧。' }]);
   check('a valid rewrite is taken', patched?.ok === true, JSON.stringify(patched));

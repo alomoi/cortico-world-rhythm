@@ -82,8 +82,8 @@ const ZH: PanelText = {
     description: '唤醒时怎么提最近聊过的内容，以及哪些渠道的话能进提示词。',
   },
   text: {
-    title: '文案',
-    description: '提示词正文不在这里改，改文件更自由。这一页只说清改哪儿、怎么改。',
+    title: '作息提示',
+    description: '几个固定时刻对桌宠说的话，可以直接在这里改。',
   },
 };
 
@@ -113,8 +113,8 @@ const EN: PanelText = {
     description: 'How a wake-up mentions what was talked about lately, and whose words may be quoted.',
   },
   text: {
-    title: 'Wording',
-    description: 'The prompt texts are edited as a file rather than here. This page only says where and how.',
+    title: 'Rhythm wording',
+    description: 'The lines said to the pet at a few fixed moments. Edit them right here.',
   },
 };
 
