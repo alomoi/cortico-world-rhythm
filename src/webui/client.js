@@ -1,11 +1,19 @@
 /**
  * 控制台「作息」页的浏览器侧产物（独立 ES 模块，不能 import 服务端代码）。
  *
- * 分页按功能模块走：状态 / 唤醒 / 睡觉 / 做梦 / 不在场 / 渠道与引用 / 文案 / 高级。
- * 每个设置项长什么样由服务端在 `load` 里算好（`panels[].fields`）——这里只按 `kind` 画控件、
- * 把值原样交回去，读写与校验都在 `src/settings.ts` 和 `src/channels.ts`。
+ * 宿主只发这一个文件（web/server.ts 按 basename 逐文件发，不挂目录、不打包），
+ * 所以按功能分块就够了，不用再拆模块：
  *
- * 文案页不放输入框：提示词正文是文件，改文件比改界面自由，这一页只说清改哪儿。
+ *   文案表     ZH / EN —— 按页面分组，同一页的句子写在一起
+ *   小工具     hintLine / panelMount / clock
+ *   表单骨架   mountForm —— 唤醒 / 睡觉 / 做梦 / 场景感知 / 高级，外加「要不要引用」
+ *   状态页     mountState + nowText / willingText / presenceText / dreamText
+ *   对话线索页 mountChannels —— 上面「要不要引用」，下面三格渠道表
+ *   文案页     mountText —— 只说文件在哪儿、怎么改
+ *   导出       panels: 每页一个 mount
+ *
+ * 每个设置项长什么样由服务端在 `load` 里算好（`panels[].fields`），这里只按 `kind` 画控件、
+ * 把值原样交回去；读写、校验、判定都在 src/settings.ts、src/channels.ts、src/world.ts。
  */
 
 const ZH = {
