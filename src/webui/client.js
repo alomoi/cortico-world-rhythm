@@ -813,6 +813,8 @@ async function mountText(ctx) {
     intro.append(p);
   }
   card.body.append(intro);
+  card.body.append(hintLine(ui, `${S.textPlaceholders}${placeholders.join('  ')}`));
+  card.body.append(hintLine(ui, S.textLimit(limits.entry)));
 
   const fields = {};
   const message = ui.msgline('');
@@ -854,6 +856,31 @@ async function mountText(ctx) {
   willing.forEach((line, index) => {
     addField(`willing${index}`, `${S.textWillingPrefix}${index + 1}`, 2, line, limits.willing);
   });
+
+  const rule = ui.h('div');
+  rule.style.borderTop = '1px solid var(--line)';
+  rule.style.margin = '24px 0 16px';
+  card.body.append(rule);
+
+  const notes = ui.h('div');
+  for (const line of S.textBody) {
+    const p = ui.h('div', 'rhythm-hint');
+    p.style.marginBottom = '4px';
+    p.textContent = line;
+    notes.append(p);
+  }
+
+  const path = payload.paths?.messages ?? '';
+  const pathRow = ui.rowbar();
+  const pathText = ui.h('span');
+  pathText.className = 'mono';
+  pathText.style.fontSize = '12.5px';
+  const parts = String(path).split(/[\\/]/).filter(Boolean);
+  pathText.textContent = parts.length > 3 ? `\u2026\\${parts.slice(-3).join('\\')}` : path;
+  pathText.title = path;
+  pathRow.append(pathText, ui.copyButton(path));
+  card.body.append(notes, hintLine(ui, S.textPath), pathRow);
+
 
   function collect() {
     const texts = {};
@@ -956,33 +983,6 @@ async function mountText(ctx) {
   const buttons = ui.rowbar();
   buttons.append(saveButton, resetButton, reloadButton);
   card.body.append(buttons, message);
-
-  const path = payload.paths?.messages ?? '';
-  const pathRow = ui.rowbar();
-  const pathText = ui.h('span');
-  pathText.className = 'mono';
-  pathText.style.fontSize = '12.5px';
-  const parts = String(path).split(/[\\/]/).filter(Boolean);
-  pathText.textContent = parts.length > 3 ? `\u2026\\${parts.slice(-3).join('\\')}` : path;
-  pathText.title = path;
-  pathRow.append(pathText, ui.copyButton(path));
-
-  const notes = ui.h('div');
-  notes.style.marginTop = '22px';
-  for (const line of S.textBody) {
-    const p = ui.h('div', 'rhythm-hint');
-    p.style.marginBottom = '4px';
-    p.textContent = line;
-    notes.append(p);
-  }
-
-  card.body.append(
-    notes,
-    hintLine(ui, S.textPath),
-    pathRow,
-    hintLine(ui, `${S.textPlaceholders}${placeholders.join('  ')}`),
-    hintLine(ui, S.textLimit(limits.entry)),
-  );
   root.append(card.el);
 }
 
