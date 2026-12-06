@@ -1028,6 +1028,38 @@ console.log('sleep messages:');
   await h.world.stop();
 }
 
+console.log('sleep runs straight into a rest window:');
+{
+  at('2026-11-02T21:50:00+08:00');
+  const h = harness({ quietMinutes: 10, sleepWindow: '22:00-08:00', restWindows: '07:30-09:00', bedtimeGraceMinutes: 0 });
+  await boot(h);
+  advance(10); // 22:00
+  h.world.tick();
+  check('the sleep hint still goes out on time', h.hints.length === 1 && h.hints[0].spec.meta.kind === 'sleep', h.hints.map((x) => x.spec.meta.kind).join(','));
+
+  at('2026-11-03T07:45:00+08:00');
+  h.world.tick();
+  check('no wake hint while the sleep window is still running', h.hints.length === 1);
+
+  at('2026-11-03T08:00:00+08:00');
+  h.world.tick();
+  check('the wake hint is not swallowed by the rest window', h.hints.length === 2 && h.hints[1].spec.meta.kind === 'wake', h.hints.map((x) => x.spec.meta.kind).join(','));
+  check('the night is closed before the rest begins', statusOf(h).sleep.phase === null && statusOf(h).sleep.asleepAt === null);
+
+  at('2026-11-03T08:30:00+08:00');
+  h.world.tick();
+  check('the rest window still keeps it quiet', h.pushes.length === 0);
+
+  at('2026-11-03T09:05:00+08:00');
+  h.world.tick();
+  check('the rest ending restarts the quiet clock', h.pushes.length === 0);
+
+  advance(10); // 09:15
+  h.world.tick();
+  check('waking resumes once the quiet time is up again', h.pushes.length === 1);
+  await h.world.stop();
+}
+
 console.log('bedtime grace: a good-night in the grace period is not a wake-up:');
 {
   at('2026-11-02T21:50:00+08:00');

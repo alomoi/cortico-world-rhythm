@@ -1120,7 +1120,12 @@ export class RhythmWorld implements World {
     // 睡眠/休息时段：不主动唤醒；睡眠时段里还要数「被吵醒」。
     const windowNow = this.currentWindow(now);
     if (windowNow) {
-      if (this.lastWindow !== windowNow.kind) this.enterWindow(windowNow, now);
+      if (this.lastWindow !== windowNow.kind) {
+        // 睡眠时段直接接上一段休息（如睡眠 22:00-08:00、休息 07:30-09:00）：
+        // 先把这一夜收尾（该醒了该发就发、状态清空），再进休息，否则醒提示丢、状态停在「睡觉中」。
+        if (this.lastWindow === 'sleep') this.leaveWindow(now, limits);
+        this.enterWindow(windowNow, now);
+      }
       if (windowNow.kind === 'sleep') {
         // 先看有没有人说话、再判是否到点：刚进窗口那一刻有人回晚安，也得先被记下来。
         const latest = this.latestPersonActivity();
