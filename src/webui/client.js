@@ -106,8 +106,7 @@ const ZH = {
   textBody: [
     '文案文件第一次用到时会自动生成，之后插件只在里面补缺失的键，你自己改过的句子一个字都不会动。',
     '改完不用重启：下一次提示时就读新的一行。',
-    '删掉整个文件 = 恢复默认文案。',
-    '支持占位符：{at} 时刻、{by} 渠道名、{count} 次数。',
+    '想全改回出厂句子，用页面下面的「恢复默认文案」。',
   ],
   textKinds: '一共这几段',
   textReload: '把缺的键补回来',
@@ -220,8 +219,7 @@ const EN = {
   textBody: [
     'The wording file is created on first use. Later the plugin only adds missing keys; a sentence you edited is never overwritten.',
     'No restart needed: the next hint reads the file as it is.',
-    'Deleting the whole file restores the factory wording.',
-    'Placeholders: {at} time, {by} channel, {count} times.',
+    'To go back to the factory wording, use the reset button at the bottom.',
   ],
   textKinds: 'The sections',
   textReload: 'Add the missing keys back',
