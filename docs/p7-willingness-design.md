@@ -37,6 +37,9 @@
 
 ```
 再次叫醒间隔 = repeatMinutes × 1.5 ^ unanswered
+
+> 注（2026-12-06，1.2.0）：`repeatMinutes` 已并入 `quietMinutes`——安静值同时是间隔基数，
+> 公式变成 `quietMinutes × 1.5 ^ unanswered`；封顶仍是绝对分钟数 `willingnessMaxMinutes`。
               再封顶到 willingnessMaxMinutes（缺省 480 分钟 = 8 小时）
 ```
 

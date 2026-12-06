@@ -14,10 +14,8 @@ import { dirname, join } from 'node:path';
 import { writeJsonAtomic } from './state.ts';
 
 export interface RhythmSettings {
-  /** 安静多少分钟后第一次叫醒；0 关闭计时。 */
+  /** 安静多少分钟后第一次唤醒；也是之后每次间隔的基数（乘搭话意愿）。0 关闭计时。 */
   quietMinutes: number;
-  /** 一次叫醒之后，若还是没人说话，隔多久再叫醒一次。 */
-  repeatMinutes: number;
   /** 一段安静里最多叫醒几次；0 表示不限。 */
   maxRounds: number;
   /** 间隔的随机浮动比例（0–0.5）。 */
@@ -95,7 +93,6 @@ export interface RhythmSettings {
 /** 出厂值。缺任何一个键，面板与解析都会读到 undefined，所以这里必须齐。 */
 export const SETTINGS_DEFAULTS: RhythmSettings = {
   quietMinutes: 15,
-  repeatMinutes: 25,
   maxRounds: 0,
   jitter: 0.2,
   sleepWindow: '22:00-08:00',
@@ -144,7 +141,7 @@ export function settingsPath(dataDir: string): string {
 }
 
 const NUMBER_KEYS = new Set<keyof RhythmSettings>([
-  'quietMinutes', 'repeatMinutes', 'maxRounds', 'jitter', 'dailyCap',
+  'quietMinutes', 'maxRounds', 'jitter', 'dailyCap',
   'willingnessMaxMinutes', 'skipChance', 'bedtimeGraceMinutes', 'wakeGapMinutes',
   'wakeHintSeconds', 'contextStaleMinutes', 'awayIdleMinutes',
   'dreamChance', 'dreamAfterMinutes', 'dreamMaxPerNight',

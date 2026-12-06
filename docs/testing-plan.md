@@ -37,7 +37,7 @@
 2. 装包 → 重启 Coo 进程。
 3. 确认：控制台「模块」页出现「作息」；配置组能打开；`data\home\companion\data\rhythm\status.json` 生成。
 4. **停用上游「自主发言」**，避免两套同时叫醒（这是双份打扰）。
-5. **不动任何时间参数**：`quietMinutes` / `repeatMinutes` / `sleepWindow` / `dailyCap` 全按真实部署值。
+5. **不动任何时间参数**：`quietMinutes`（同时是每次间隔的基数）/ `sleepWindow` / `dailyCap` 全按真实部署值。
    绝对不为了让测试快一点改成 1 分钟。
 
 ### 2.2 测试中（至少一个完整作息日）

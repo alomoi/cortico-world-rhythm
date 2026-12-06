@@ -143,7 +143,6 @@ export interface RhythmOptions {
 
 interface Limits {
   quietMinutes: number;
-  repeatMinutes: number;
   maxRounds: number;
   jitter: number;
   dailyCap: number;
@@ -184,7 +183,7 @@ export class RhythmWorld implements World {
   private lastActivitySeen = 0;
   /** 这一段安静里已叫醒几次。 */
   private rounds = 0;
-  /** 上一次叫醒的时刻；repeatMinutes 从它起算。 */
+  /** 上一次唤醒的时刻；quietMinutes 从它起算。 */
   private lastNudgeAt = 0;
   /** 下一个间隔的随机倍数（1–1+jitter）。 */
   private jitterFactor = 1;
@@ -438,12 +437,11 @@ export class RhythmWorld implements World {
     const latest = this.latestPersonActivity();
     const limits = this.limits();
     const quietMs = Math.max(limits.quietMinutes, 1) * 60_000;
-    const repeatMs = Math.max(limits.repeatMinutes, 1) * 60_000;
     const savedNudgeAt = state.lastNudgeAt ? Date.parse(state.lastNudgeAt) : 0;
     // 同一段安静还在延续：上次叫醒之后没人说话，且没隔太久。
     // 满足才接上轮次，否则就当重新开始，避免开机就补叫一轮。
     const spokeSinceNudge = latest.at > savedNudgeAt;
-    const stretchAlive = savedNudgeAt > 0 && !spokeSinceNudge && now - savedNudgeAt <= repeatMs * 2;
+    const stretchAlive = savedNudgeAt > 0 && !spokeSinceNudge && now - savedNudgeAt <= quietMs * 2;
     if (stretchAlive) {
       this.lastActivitySeen = latest.at > 0 ? latest.at : now;
       this.lastNudgeAt = savedNudgeAt;
@@ -879,7 +877,6 @@ export class RhythmWorld implements World {
     const s = this.settings;
     return {
       quietMinutes: numberIn(s.quietMinutes, 15, 0, 720),
-      repeatMinutes: numberIn(s.repeatMinutes, 25, 1, 720),
       // 0 表示不限；正数即上限，没有额外的数字上限
       maxRounds: Math.max(0, Math.floor(numberIn(s.maxRounds, 0, 0, Number.MAX_SAFE_INTEGER))),
       jitter: numberIn(s.jitter, 0.2, 0, 0.5),
@@ -960,7 +957,7 @@ export class RhythmWorld implements World {
     if (!limits.willingnessEnabled) return 1;
     const count = Math.max(0, Math.floor(this.state.unanswered));
     if (count <= 0) return 1;
-    const base = Math.max(1, limits.repeatMinutes) * 60_000;
+    const base = Math.max(1, limits.quietMinutes) * 60_000;
     const cap = Math.max(1, limits.willingnessMaxMinutes) * 60_000;
     return Math.max(1, Math.min(Math.pow(1.5, count), cap / base));
   }
@@ -976,13 +973,12 @@ export class RhythmWorld implements World {
     if (this.rounds === 0) {
       return this.lastActivitySeen + limits.quietMinutes * 60_000 * this.jitterFactor;
     }
-    return this.lastNudgeAt + limits.repeatMinutes * 60_000 * this.willingnessFactor(limits) * this.jitterFactor;
+    return this.lastNudgeAt + Math.max(1, limits.quietMinutes) * 60_000 * this.willingnessFactor(limits) * this.jitterFactor;
   }
 
   /** 当前一拍的基础间隔（分钟），概率跳过时按它顺延。 */
   private intervalMinutes(limits: Limits): number {
-    if (this.rounds === 0) return limits.quietMinutes;
-    return limits.repeatMinutes * this.willingnessFactor(limits);
+    return Math.max(1, limits.quietMinutes) * this.willingnessFactor(limits);
   }
 
   private minutesUntilDue(limits: Limits): number | null {

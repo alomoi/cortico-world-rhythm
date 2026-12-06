@@ -61,7 +61,6 @@ let caseIndex = 0;
 const NEW_CASE_DEFAULTS = {
   enabled: true,
   quietMinutes: 15,
-  repeatMinutes: 25,
   maxRounds: 0,
   jitter: 0,
   // 时段与节制在旧用例里默认关掉，保持确定性；专门用例会显式打开。
@@ -265,15 +264,15 @@ console.log('repeat nudge:');
   await boot(h);
   advance(15);
   h.world.tick();
-  advance(24);
+  advance(14);
   h.world.tick();
-  check('no repeat before repeatMinutes', h.pushes.length === 1);
+  check('no second wake before the interval', h.pushes.length === 1);
 
   advance(1);
   h.world.tick();
-  check('repeat at repeatMinutes after the previous nudge', h.pushes.length === 2);
+  check('wake again one interval after the previous one', h.pushes.length === 2);
   const text = h.pushes[1].spec.render();
-  check('repeat uses the same template with a larger quiet span', typeof text === 'string' && text.includes('安静了约 40 分钟') && text.includes('工具'), String(text));
+  check('repeat uses the same template with a larger quiet span', typeof text === 'string' && text.includes('安静了约 30 分钟') && text.includes('工具'), String(text));
   await h.world.stop();
 }
 
@@ -457,7 +456,7 @@ console.log('state persistence:');
   check('rounds survive a restart', h2.world.rounds === 1, String(h2.world.rounds));
   check('today count survives a restart', h2.world.state.nudgesToday === 1, String(h2.world.state.nudgesToday));
 
-  advance(19);
+  advance(9);
   h2.world.tick();
   check('no repeat before the interval is up', h2.pushes.length === 0);
   advance(1);
@@ -794,7 +793,7 @@ const tapTool = (h, name) => h.world.outputTap().onEvent({ type: 'response.outpu
 console.log('willingness counts only unanswered outreach:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, willingnessEnabled: true });
+  const h = harness({ quietMinutes: 10, willingnessEnabled: true });
   await boot(h);
   advance(15);
   h.world.tick();                        // 1 @ 15，静默（没开口）
@@ -832,7 +831,7 @@ console.log('willingness counts only unanswered outreach:');
 console.log('only configured speak tools count:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, backoffAfter: 1, backoffFactor: 2 });
+  const h = harness({ quietMinutes: 10, backoffAfter: 1, backoffFactor: 2 });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -847,7 +846,7 @@ console.log('only configured speak tools count:');
   check('a speech tool is an attempt', h.world.state.unanswered === 1);
   await h.world.stop();
 
-  const custom = harness({ repeatMinutes: 10, backoffAfter: 1, speakTools: 'my_send' });
+  const custom = harness({ quietMinutes: 10, backoffAfter: 1, speakTools: 'my_send' });
   await boot(custom);
   advance(15);
   custom.world.tick();
@@ -865,7 +864,7 @@ console.log('only configured speak tools count:');
 console.log('channels are learned from person-side events:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, backoffAfter: 1 });
+  const h = harness({ quietMinutes: 10, backoffAfter: 1 });
   await boot(h);
   advance(1);
   addEvent(h, 'qq.message');   // 学到一个新渠道前缀 qq
@@ -883,7 +882,7 @@ console.log('channels are learned from person-side events:');
 console.log('channel prefix alone is not enough:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, backoffAfter: 1 });
+  const h = harness({ quietMinutes: 10, backoffAfter: 1 });
   await boot(h);
   advance(1);
   addEvent(h, 'qq-official.message');
@@ -905,7 +904,7 @@ console.log('channel prefix alone is not enough:');
 console.log('explicit list and ignore list win:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, backoffAfter: 1, speakTools: 'my_thing' });
+  const h = harness({ quietMinutes: 10, backoffAfter: 1, speakTools: 'my_thing' });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -915,7 +914,7 @@ console.log('explicit list and ignore list win:');
   check('an explicitly listed tool counts', h.world.state.unanswered === 1);
   await h.world.stop();
 
-  const ignored = harness({ repeatMinutes: 10, backoffAfter: 1, speakIgnore: 'qq_send' });
+  const ignored = harness({ quietMinutes: 10, backoffAfter: 1, speakIgnore: 'qq_send' });
   await boot(ignored);
   advance(1);
   addEvent(ignored, 'qq-official.message');
@@ -932,7 +931,7 @@ console.log('explicit list and ignore list win:');
 console.log('loose matching catches odd names:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, backoffAfter: 1, speakMatchAnywhere: true });
+  const h = harness({ quietMinutes: 10, backoffAfter: 1, speakMatchAnywhere: true });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -946,7 +945,7 @@ console.log('loose matching catches odd names:');
 console.log('a reply in the same turn clears the attempt:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, backoffAfter: 1 });
+  const h = harness({ quietMinutes: 10, backoffAfter: 1 });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -1409,7 +1408,7 @@ console.log('the prompt carries no configurable name:');
 
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -1465,7 +1464,7 @@ console.log('contextAware off falls back to the plain wake-up:');
 console.log('closing lines rotate:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 5 });
+  const h = harness({ quietMinutes: 5 });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -1513,7 +1512,7 @@ console.log('channel aliases:');
 console.log('a reply is not an outreach attempt:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ backoffAfter: 1, repeatMinutes: 10 });
+  const h = harness({ backoffAfter: 1, quietMinutes: 10 });
   await boot(h);
   check('a replied turn does not count', (() => {
     h.world.attempt = { at: clock, spoke: true, replied: true, calls: [] };
@@ -1531,7 +1530,7 @@ console.log('a reply is not an outreach attempt:');
 console.log('a channel-reported send failure is not counted:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ backoffAfter: 1, repeatMinutes: 10 });
+  const h = harness({ backoffAfter: 1, quietMinutes: 10 });
   await boot(h);
   h.world.attempt = { at: clock, spoke: true, replied: false, calls: [] };
   advance(1);
@@ -1546,7 +1545,7 @@ console.log('a channel-reported send failure is not counted:');
 console.log('send receipts from the session record:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ backoffAfter: 1, repeatMinutes: 10 });
+  const h = harness({ backoffAfter: 1, quietMinutes: 10 });
   await boot(h);
   const dataDir = join(h.dir, 'deployment', 'data');
   const record = (callId, output) => JSON.stringify({ item: { type: 'function_call_output', call_id: callId, output } });
@@ -2024,9 +2023,9 @@ console.log('the opening carries the date:');
 console.log('willingness: 1.5x growth, absolute cap:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 45, willingnessEnabled: true, willingnessMaxMinutes: 480 });
+  const h = harness({ quietMinutes: 45, willingnessEnabled: true, willingnessMaxMinutes: 480 });
   await boot(h);
-  advance(15);
+  advance(45);
   h.world.tick();
   check('the first nudge fires', h.pushes.length === 1);
   h.world.state.unanswered = 6;
@@ -2086,7 +2085,7 @@ console.log('willingness: four emotional levels:');
   ];
   for (let level = 1; level <= 4; level += 1) {
     at('2026-11-02T09:00:00+08:00');
-    const h = harness({ repeatMinutes: 10, willingnessEnabled: true });
+    const h = harness({ quietMinutes: 10, willingnessEnabled: true });
     await boot(h);
     advance(15);
     h.world.tick();
@@ -2116,7 +2115,7 @@ console.log('willingness: the status file exposes it:');
 console.log('settlement happens at turn end, so the stretch is immediate:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, willingnessEnabled: true });
+  const h = harness({ quietMinutes: 10, willingnessEnabled: true });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -2184,7 +2183,7 @@ console.log('diagnostics: off by default; on writes a shareable bundle:');
 console.log('channel table: the seed file, the alias, and the silence by default:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   const table = channelsOf(h);
   check('a seed row for the bridge is created', table.channels.some((row) => row.channel === 'clawbridge' && row.alias === '微信'), JSON.stringify(table.channels));
@@ -2224,7 +2223,7 @@ console.log('channel table: the seed file, the alias, and the silence by default
 console.log('channel table: the page can name who spoke last:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10 });
+  const h = harness({ quietMinutes: 10 });
   await boot(h);
   h.events.push({
     cursor: h.events.length + 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(),
@@ -2240,7 +2239,7 @@ console.log('channel table: the page can name who spoke last:');
 console.log('channel table: the official QQ plugin calls itself qq-official:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   const table = channelsOf(h);
   check('a seed row for the official QQ plugin is created', table.channels.some((row) => row.channel === 'qq-official' && row.alias === 'QQ'), JSON.stringify(table.channels));
@@ -2261,7 +2260,7 @@ console.log('channel table: the official QQ plugin calls itself qq-official:');
 console.log('channel table: an unknown channel only gets a hint:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -2281,7 +2280,7 @@ console.log('channel table: an unknown channel only gets a hint:');
 console.log('channel table: a whitelisted sender is quoted with its channel:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
   await boot(h);
   advance(15);
@@ -2303,7 +2302,7 @@ console.log('channel table: a whitelisted sender is quoted with its channel:');
 console.log('channel table: a sender outside the whitelist is not quoted:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
   await boot(h);
   advance(15);
@@ -2324,7 +2323,7 @@ console.log('channel table: a sender outside the whitelist is not quoted:');
 console.log('channel table: the chat window is always trusted, console never:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -2355,7 +2354,7 @@ console.log('channel table: the chat window is always trusted, console never:');
 console.log('channel table: a channel row keeps the user alias:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq-official', alias: '企鹅', senders: [] }]);
   await boot(h);
   advance(15);
@@ -2375,7 +2374,7 @@ console.log('channel table: a channel row keeps the user alias:');
 console.log('channel table: a channel it never heard of stays silent:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   advance(15);
   h.world.tick();
@@ -2412,7 +2411,7 @@ console.log('channel table: a channel it never heard of stays silent:');
 console.log('channel table: a broken file loses the user rows:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   const file = join(h.dir, 'deployment', 'data', 'rhythm', 'channels.json');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, '{ not json');
@@ -2437,7 +2436,7 @@ console.log('channel table: a broken file loses the user rows:');
 console.log('channel table: the file is never rewritten on start:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq-official', alias: '我的QQ', senders: ['42'] }]);
   await boot(h);
   const table = channelsOf(h);
@@ -2469,14 +2468,15 @@ console.log('settings file: values from the old host config are migrated once:')
   // 模拟 1.1.x 的部署：旧值在 config.json 的 worlds.rhythm 里，插件settings 还没有
   rmSync(join(h.dir, 'deployment', 'data', 'rhythm', 'settings.json'), { force: true });
   writeFileSync(join(h.dir, 'deployment', 'config.json'), JSON.stringify({
-    worlds: { rhythm: { quietMinutes: 99, sleepWindow: '23:00-07:00', userName: '主人', enabled: true } },
+    worlds: { rhythm: { quietMinutes: 99, repeatMinutes: 40, sleepWindow: '23:00-07:00', userName: '主人', enabled: true } },
   }));
   await boot(h);
   const saved = settingsOf(h);
   check('a changed old value is carried over', saved.quietMinutes === 99, String(saved.quietMinutes));
   check('a changed old window is carried over', saved.sleepWindow === '23:00-07:00', saved.sleepWindow);
   check('the dropped name setting is not migrated', saved.userName === undefined);
-  check('an untouched value stays at the factory default', saved.repeatMinutes === SETTINGS_DEFAULTS.repeatMinutes, String(saved.repeatMinutes));
+  check('an untouched value stays at the factory default', saved.maxRounds === SETTINGS_DEFAULTS.maxRounds, String(saved.maxRounds));
+  check('the retired repeat interval is not carried over', saved.repeatMinutes === undefined, String(saved.repeatMinutes));
   await h.world.stop();
 
   // 第二次启动：只认设置文件，旧配置不再影响
@@ -2618,7 +2618,7 @@ console.log('panel: saving from a page writes the file and takes effect at once:
   const saved = await ui.invoke('nudge', 'save', [{ quietMinutes: 5 }]);
   check('the save is accepted', saved.ok === true, JSON.stringify(saved));
   check('the file holds the new value', settingsOf(h).quietMinutes === 5, String(settingsOf(h).quietMinutes));
-  check('and the keys the page did not touch are kept', settingsOf(h).repeatMinutes === 25, String(settingsOf(h).repeatMinutes));
+  check('and the keys the page did not touch are kept', settingsOf(h).maxRounds === 0, String(settingsOf(h).maxRounds));
   h.world.tick();
   check('the very next tick uses it', h.pushes.length === 1, String(h.pushes.length));
   const bad = await ui.invoke('nudge', 'save', [{ quietMinutes: 'soon' }]);
@@ -2633,15 +2633,15 @@ console.log('panel: saving from a page writes the file and takes effect at once:
 console.log('panel: resetting puts back only the keys it was asked about:');
 {
   at('2026-11-03T09:00:00+08:00');
-  const h = harness({ quietMinutes: 8, repeatMinutes: 12 });
+  const h = harness({ quietMinutes: 8, maxRounds: 5 });
   await boot(h);
   const ui = h.world.webUi('zh');
   const one = await ui.invoke('nudge', 'reset', [['quietMinutes']]);
   check('reset answers ok', one.ok === true && one.reset === 1, JSON.stringify(one));
   check('the key is back to the factory value', settingsOf(h).quietMinutes === SETTINGS_DEFAULTS.quietMinutes, String(settingsOf(h).quietMinutes));
-  check('and its neighbour is left alone', settingsOf(h).repeatMinutes === 12, String(settingsOf(h).repeatMinutes));
+  check('and its neighbour is left alone', settingsOf(h).maxRounds === 5, String(settingsOf(h).maxRounds));
   const all = await ui.invoke('advanced', 'reset', []);
-  check('an empty list resets everything', all.ok === true && settingsOf(h).repeatMinutes === SETTINGS_DEFAULTS.repeatMinutes, String(settingsOf(h).repeatMinutes));
+  check('an empty list resets everything', all.ok === true && settingsOf(h).maxRounds === SETTINGS_DEFAULTS.maxRounds, String(settingsOf(h).maxRounds));
   await h.world.stop();
 }
 
@@ -2891,7 +2891,7 @@ console.log('panel: every page paints from real server data:');
 
   // 睡着之后的那一行：「睡觉中 [被吵醒 1 次]」——计数并进状态，不再单独占一行。
   at('2026-11-02T22:05:00+08:00');
-  const sleeper = harness({ sleepWindow: '22:00-08:00', bedtimeGraceMinutes: 0, repeatMinutes: 10 });
+  const sleeper = harness({ sleepWindow: '22:00-08:00', bedtimeGraceMinutes: 0, quietMinutes: 10 });
   await boot(sleeper);
   sleeper.world.tick();
   advance(10);
@@ -2922,7 +2922,7 @@ console.log('panel: every page paints from real server data:');
 console.log('quote: the last exchange keeps who, where and when:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'clawbridge', alias: '微信', senders: ['wxid_owner'] }]);
   await boot(h);
   h.events.push({
@@ -2941,7 +2941,7 @@ console.log('quote: the last exchange keeps who, where and when:');
 console.log('quote: the official QQ plugin names the kind through target.kind:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
   await boot(h);
   h.events.push({
@@ -2980,7 +2980,7 @@ console.log('quote: the official QQ plugin names the kind through target.kind:')
 console.log('quote: a registered channel with an unknown sender only gives the time and the channel:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
   await boot(h);
   h.events.push({
@@ -2999,7 +2999,7 @@ console.log('quote: a registered channel with an unknown sender only gives the t
 console.log('a send receipt is not someone talking:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10 });
+  const h = harness({ quietMinutes: 10 });
   await boot(h);
   advance(20);
   h.events.push({
@@ -3015,7 +3015,7 @@ console.log('a send receipt is not someone talking:');
 console.log('quote: its own reply on a channel rides along:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
   await boot(h);
   h.events.push({
@@ -3042,7 +3042,7 @@ console.log('quote: its own reply on a channel rides along:');
 console.log('quote: a sentence that already ends is left alone:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   h.events.push({
     cursor: 1, type: 'desktop-pet.message', ts: new Date(clock).toISOString(), source: 'desktop-pet',
@@ -3062,7 +3062,7 @@ console.log('quote: a sentence that already ends is left alone:');
 console.log('stream: its words survive the call_id/item_id split:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   await boot(h);
   h.events.push({
     cursor: 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(), source: 'clawbridge',
@@ -3081,7 +3081,7 @@ console.log('stream: its words survive the call_id/item_id split:');
 console.log('stream: a tool named wechat_send speaks on the wechat-claw channel:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'wechat-claw', alias: '微信', senders: ['wxid_owner'] }]);
   await boot(h);
   h.events.push({
@@ -3103,7 +3103,7 @@ console.log('stream: a tool named wechat_send speaks on the wechat-claw channel:
 console.log('quote: a registered channel with a matching id gets quoted:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   // 插件不分官方第三方：登记了渠道、填对了 id，原话就能进正文。
   writeChannels(h, [{ channel: 'telegram', alias: '电报', senders: ['42'] }]);
   await boot(h);
@@ -3122,7 +3122,7 @@ console.log('quote: a registered channel with a matching id gets quoted:');
 console.log('quote: an id that only looks like one never matches:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'telegram', alias: '电报', senders: ['42'] }]);
   await boot(h);
   h.events.push({
@@ -3140,7 +3140,7 @@ console.log('quote: an id that only looks like one never matches:');
 console.log('quote: OneBot records its own line as a .self event:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
   await boot(h);
   h.events.push({
@@ -3164,7 +3164,7 @@ console.log('quote: OneBot records its own line as a .self event:');
 console.log('quote: a draft is not something it said:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
   await boot(h);
   h.events.push({
@@ -3185,7 +3185,7 @@ console.log('quote: a draft is not something it said:');
 console.log('quote: qq-final keeps the conversation as an address and puts the id after a colon:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
   await boot(h);
   h.events.push({
@@ -3204,7 +3204,7 @@ console.log('quote: qq-final keeps the conversation as an address and puts the i
 console.log('quote: a group address in that shape is still a group:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['group:555'] }]);
   await boot(h);
   h.events.push({
@@ -3222,7 +3222,7 @@ console.log('quote: a group address in that shape is still a group:');
 console.log('quote: what it sent is not someone talking to it:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1, onlyWhenIdle: false });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1, onlyWhenIdle: false });
   writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
   await boot(h);
   h.events.push({
@@ -3246,7 +3246,7 @@ console.log('quote: what it sent is not someone talking to it:');
 console.log('quote: qq promax uses corner brackets and a full width colon:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'qq', alias: 'QQ', senders: ['10086'] }]);
   await boot(h);
   h.events.push({
@@ -3264,7 +3264,7 @@ console.log('quote: qq promax uses corner brackets and a full width colon:');
 console.log('quote: feishu sends its own prefix with the sender and a footer note:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   writeChannels(h, [{ channel: 'feishu', alias: '飞书', senders: ['ou_owner'] }]);
   await boot(h);
   h.events.push({
@@ -3283,7 +3283,7 @@ console.log('quote: feishu sends its own prefix with the sender and a footer not
 console.log('restart: its last words are remembered from the event store:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   h.events.push({
     cursor: 1, type: 'clawbridge.message', ts: new Date(clock).toISOString(), source: 'clawbridge',
     origin: 'external', text: '在吗',
@@ -3303,7 +3303,7 @@ console.log('restart: its last words are remembered from the event store:');
 console.log('restart: words from a channel that never echoes are not quoted later:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ quietMinutes: 10, repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10,contextStaleMinutes: 1 });
   const file = stateFilePath(join(h.dir, 'deployment', 'data'));
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({
@@ -3328,7 +3328,7 @@ console.log('restart: words from a channel that never echoes are not quoted late
 console.log('restart: an older line from another channel is never passed off as the last one:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ quietMinutes: 10, repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10,contextStaleMinutes: 1 });
   h.events.push(
     { cursor: 1, type: 'desktop-pet.message', ts: new Date(clock).toISOString(), source: 'desktop-pet', origin: 'external', text: '早' },
     { cursor: 2, type: 'desktop-pet.self', ts: new Date(clock + 5 * MINUTE).toISOString(), source: 'desktop-pet', origin: 'external', text: '你说：早上好' },
@@ -3348,7 +3348,7 @@ console.log('restart: an older line from another channel is never passed off as 
 console.log('restart: its last words survive a channel that records nothing:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   h.events.push({
     cursor: 1, type: 'wechat-claw.message', ts: new Date(clock).toISOString(), source: 'wechat-claw',
     origin: 'external', text: '[微信私聊] 在吗',
@@ -3379,7 +3379,7 @@ console.log('restart: its last words survive a channel that records nothing:');
 console.log('quote: an activity note is never mistaken for speech:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ repeatMinutes: 10, contextStaleMinutes: 1 });
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
   h.events.push({
     cursor: 1, type: 'desktop-pet.self', ts: new Date(clock).toISOString(), source: 'desktop-pet',
     origin: 'external', text: '做了:append_file、end_turn', meta: { kind: 'activity' },

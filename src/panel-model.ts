@@ -144,10 +144,9 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   const t = uiText(language);
   const s = (language ?? 'zh').startsWith('zh') ? ZH : EN;
 
-  /** 叫醒：安静多久、叫几次、怎么拉长。搭话意愿是「拉长间隔」的实现，放同一页。 */
+  /** 叫醒：安静多久（同时是间隔基数）、叫几次、怎么拉长。 */
   const nudge: PanelField[] = [
-    num('quietMinutes', t.quietTitle, t.quietDescription, 0, 600, { unit: 'min' }),
-    num('repeatMinutes', t.repeatTitle, t.repeatDescription, 1, 600, { unit: 'min' }),
+    num('quietMinutes', t.quietTitle, t.quietDescription, 0, 720, { unit: 'min' }),
     num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20),
     num('jitter', t.jitterTitle, t.jitterDescription, 0, 0.9, { step: 0.05 }),
     num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, 0, 96),

@@ -386,7 +386,7 @@ function willingText(S, willing, settings) {
   const count = Number(willing.unanswered ?? 0);
   const factor = Number(willing.factor ?? 1);
   const capMinutes = Number(settings.willingnessMaxMinutes ?? 0);
-  const capFactor = capMinutes > 0 ? capMinutes / Math.max(1, Number(settings.repeatMinutes ?? 1)) : 0;
+  const capFactor = capMinutes > 0 ? capMinutes / Math.max(1, Number(settings.quietMinutes ?? 1)) : 0;
   if (count > 0 && capFactor > 0 && factor >= capFactor - 0.001) {
     return S.stateWillingCap(Math.round(capMinutes / 60));
   }
