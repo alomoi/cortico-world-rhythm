@@ -961,9 +961,10 @@ async function mountText(ctx) {
   const pathRow = ui.rowbar();
   const pathText = ui.h('span');
   pathText.className = 'mono';
-  pathText.style.wordBreak = 'break-all';
   pathText.style.fontSize = '12.5px';
-  pathText.textContent = path;
+  const parts = String(path).split(/[\\/]/).filter(Boolean);
+  pathText.textContent = parts.length > 3 ? `\u2026\\${parts.slice(-3).join('\\')}` : path;
+  pathText.title = path;
   pathRow.append(pathText, ui.copyButton(path));
 
   const notes = ui.h('div');
