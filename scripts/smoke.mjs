@@ -1536,7 +1536,8 @@ console.log('quote: the anchor is what it said, and the line before it:');
   h.world.tick();
   const text = String(h.pushes.at(-1).spec.render());
   check('a trusted id quotes the person line and its own reply', text.includes('\u4f60\u5728\u5417') && text.includes('\u5728\u7684\uff0c\u600e\u4e48\u4e86'), text);
-  check('the person line comes first', text.indexOf('\u4f60\u5728\u5417') < text.indexOf('\u4f60\u8bf4'), text);
+  // 开头句里也有「跟你说话」，所以比的是带冒号的引用行。
+  check('the person line comes first', text.indexOf('\u4f60\u5728\u5417') < text.lastIndexOf('\u4f60\u8bf4\uff1a'), text);
   await h.world.stop();
 }
 
@@ -3946,6 +3947,43 @@ console.log('wording page: the reader can rewrite the hints:'); {
   const reset = await ui.invoke('text', 'text.reset', []);
   check('reset brings the factory wording back', reset?.ok === true && String(readMessages().zh.woken).includes('起床气'), JSON.stringify(reset));
   check('and the other language is untouched', String(readMessages().en.woken).includes('grumpy'));
+}
+
+console.log('opening: an old conversation does not shorten the greeting:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, contextStaleMinutes: 1 });
+  writeChannels(h, [{ channel: 'qq-official', alias: 'QQ', senders: ['10001'] }]);
+  await boot(h);
+  h.events.push({
+    cursor: 1, type: 'qq-official.message', ts: new Date(clock).toISOString(), source: 'qq', origin: 'external',
+    text: '\u4f60\u5728\u5417', senderKey: '10001', meta: { conv: { kind: 'private', id: '10001' } },
+  });
+  advance(1);
+  saidOn(h, 'qq-official', '\u5728\u7684\uff0c\u600e\u4e48\u4e86', clock);
+  advance(120);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('the greeting stays a whole sentence for an old exchange', text.includes('\u6ca1\u6709\u4eba\u8ddf\u4f60\u8bf4\u8bdd'), text);
+  check('and the old exchange is still quoted', text.includes('\u4f60\u5728\u5417'), text);
+  await h.world.stop();
+}
+
+console.log('status: the day cap shows up in the plan:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 5, dailyCap: 1 });
+  await boot(h);
+  const before = statusOf(h);
+  check('a fresh day is not capped', before.plan?.capped === false, JSON.stringify(before.plan));
+  advance(10);
+  h.world.tick();
+  advance(10);
+  h.world.tick();
+  const used = statusOf(h);
+  check('once the day is spent the plan says so', used.plan?.capped === true, JSON.stringify(used.plan));
+  check('and no next wake-up is promised', used.plan?.nextNudgeAt === null, JSON.stringify(used.plan));
+  await h.world.stop();
 }
 
 Date.now = realNow;

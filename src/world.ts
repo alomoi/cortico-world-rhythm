@@ -2181,7 +2181,11 @@ export class RhythmWorld implements World {
     // 同一句里既说「QQ上有新的消息」又说「最后一次对话是…在 QQ 上」是重复；留更新鲜的那条
     if (exchangeBare && channelHint && newest && anchorAt === newest.at) exchangeBare = null;
     // 正文里既然提到了「微信上有新的消息」或引用了原话，就不能同时说「没有人跟你说话」。
-    if (channelHint || exchange || exchangeBare) quietOnly = true;
+    // 只有被提到的那次对话就落在这段安静期里，才改用短开头；
+    // 否则一边说「没有人跟你说话」一边又提一次早已过去的对话，读起来像半句话。
+    const mentionedAt = exchange?.at ?? exchangeBare?.at ?? (channelHint && newest ? newest.at : 0);
+    const quietSpan = Math.max(1, limits.quietMinutes) * 60_000;
+    if (mentionedAt > 0 && mentionedAt >= now - quietSpan) quietOnly = true;
 
     let away: { kind: 'locked' | 'idle'; idleMinutes?: number } | null = null;
     if (limits.awayHint && presence) {
@@ -2444,8 +2448,12 @@ export class RhythmWorld implements World {
           : { at: new Date(this.state.lastDream.at).toISOString(), type: this.state.lastDream.type },
       },
       plan: {
-        capped: limits.maxRounds > 0 && this.rounds >= limits.maxRounds,
-        nextNudgeAt: windowNow || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
+        // 「今天的上限用完了」也算 capped，不能只看「最多喇醒几次」。
+        capped: (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
+          || (limits.dailyCap > 0 && this.state.nudgesToday >= limits.dailyCap),
+        nextNudgeAt: windowNow
+          || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
+          || (limits.dailyCap > 0 && this.state.nudgesToday >= limits.dailyCap)
           ? null
           : (() => { const due = this.dueAt(limits); return due === null ? null : new Date(due).toISOString(); })(),
         inWindow: windowNow?.kind ?? null,
