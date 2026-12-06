@@ -672,7 +672,7 @@ export class RhythmWorld implements World {
   }
   /**
    * 渠道名：`clawbridge.message` → `微信`。
-   * 顺序：渠道表的别名 → 旧的 `channelAliases`（1.2.0 起保留兼容）→ 内置名 → 原始前缀。
+   * 顺序：渠道表的别名 → 内置名 → 原始前缀。
    */
   private channelLabel(type: string): string {
     return this.channelLabelFor(channelOf(type));
@@ -683,11 +683,6 @@ export class RhythmWorld implements World {
     if (!channel) return this.opts.language() === 'zh' ? '未知渠道' : 'an unknown channel';
     const row = this.channelsTable.channels.find((entry) => entry.channel === channel);
     if (row?.alias) return row.alias;
-    const raw = this.settings.channelAliases;
-    for (const part of raw.split(',')) {
-      const [key, value] = part.split('=').map((s) => s?.trim() ?? '');
-      if (key && value && key.toLowerCase() === channel) return value;
-    }
     return channelLabelOf(channel, { version: 1, _note: '', channels: [] }, this.opts.language());
   }
 

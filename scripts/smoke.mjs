@@ -3110,6 +3110,11 @@ console.log('panel: every page paints from real server data:');
     channelsText.includes('唤醒时带上最近对话的事实') && channelsText.includes('多久算「上下文可能丢了」'),
     channelsText.slice(-160).replace(/\\n/g, ' '),
   );
+  check(
+    'channels: whether-to-quote comes before who-can-be-quoted',
+    channelsText.indexOf('唤醒时带上最近对话的事实') < channelsText.indexOf('添加一行'),
+    `${channelsText.indexOf('唤醒时带上最近对话的事实')}/${channelsText.indexOf('添加一行')}`,
+  );
 
   h.world.channelPrefixes.add('clawbridge');
   h.world.channelPrefixes.add('desktop-pet');

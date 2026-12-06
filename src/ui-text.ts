@@ -90,8 +90,6 @@ export interface RhythmUi {
   speakIgnoreDescription: string;
   speakAnywhereTitle: string;
   speakAnywhereDescription: string;
-  channelAliasesTitle: string;
-  channelAliasesDescription: string;
   verifyReceiptsTitle: string;
   verifyReceiptsDescription: string;
   awayDetectionTitle: string;
@@ -193,8 +191,6 @@ const zh: RhythmUi = {
   speakIgnoreDescription: '误判时用来排除，逗号分隔，优先于自动识别。例如游戏里喊话的 minecraft_say。',
   speakAnywhereTitle: '宽松匹配工具名',
   speakAnywhereDescription: '打开后只要工具名里出现说话动词（send/say/reply…）就算搭话，不管前缀。能兜住 sendMsgToWechat 这种乱名，但误判率更高，默认关。',
-  channelAliasesTitle: '渠道别名',
-  channelAliasesDescription: '把事件前缀换成更好读的名字，例如 clawbridge=微信、qq=QQ；只影响提示文案里的渠道名。',
   verifyReceiptsTitle: '核对发送回执',
   verifyReceiptsDescription: '唤醒后如桌宠采用气泡以外其他通讯工具搭话，且该工具回执明确提示发送失败的，不计入搭话意愿递减计数。默认开。',
   dryRunTitle: '影子模式（只算不发）',
@@ -312,8 +308,6 @@ const en: RhythmUi = {
   speakIgnoreDescription: 'Comma-separated; wins over everything else. Use it when something like minecraft_say is misread as talking to the person.',
   speakAnywhereTitle: 'Loose tool-name matching',
   speakAnywhereDescription: 'When on, any tool name containing a speech verb (send/say/reply…) counts, whatever its prefix. Catches names like sendMsgToWechat but misreads more often. Off by default.',
-  channelAliasesTitle: 'Channel aliases',
-  channelAliasesDescription: 'Readable names for event prefixes, e.g. clawbridge=WeChat, qq=QQ. Only affects the wording of prompts.',
   verifyReceiptsTitle: 'Verify send receipts',
   verifyReceiptsDescription: 'If the bot reaches out through a channel other than the bubble and that channel\'s receipt explicitly reports a send failure, the turn does not count towards the willingness slow-down. On by default.',
   dryRunTitle: 'Shadow mode (plan only)',

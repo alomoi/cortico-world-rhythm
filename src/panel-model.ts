@@ -79,8 +79,8 @@ const ZH: PanelText = {
     description: '唤醒时探一下电脑锁没锁、键鼠多久没动，把这个事实写进提示词。目前只有 Windows 上有效，别的系统上不会探测。',
   },
   channels: {
-    title: '渠道与引用',
-    description: '别的插件带来的聊天渠道：怎么称呼、谁说的话可以引用。',
+    title: '对话线索',
+    description: '唤醒时怎么提最近聊过的内容，以及哪些渠道的话能进提示词。',
   },
   text: {
     title: '文案',
@@ -114,8 +114,8 @@ const EN: PanelText = {
     description: 'Check the lock screen and keyboard idle time when waking it, and put that fact into the prompt. Windows only; nothing is probed on other systems.',
   },
   channels: {
-    title: 'Channels',
-    description: 'Chat channels coming from other plugins: what to call them, whose words may be quoted.',
+    title: 'Talk threads',
+    description: 'How a wake-up mentions what was talked about lately, and whose words may be quoted.',
   },
   text: {
     title: 'Wording',
@@ -226,7 +226,6 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     bool('speakMatchAnywhere', t.speakAnywhereTitle, t.speakAnywhereDescription),
     bool('knownChannelsOnly', t.knownChannelsTitle, t.knownChannelsDescription),
     text('activityIgnore', t.activityIgnoreTitle, t.activityIgnoreDescription, 'qq.system*'),
-    text('channelAliases', t.channelAliasesTitle, t.channelAliasesDescription, 'clawbridge=微信, qq=QQ'),
   ];
 
   /** 对话带来的那几项：带不带事实、什么时候引原话、多久算陈旧。和渠道表同一页。 */

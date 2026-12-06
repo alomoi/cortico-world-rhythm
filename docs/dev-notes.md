@@ -232,7 +232,7 @@ $env:ELECTRON_RUN_AS_NODE = '1'
 - **忽略名单** `speakIgnore`：优先于自动识别，用来排除 `minecraft_say` 这类「在别处喊话」。
 - **观察日志**：叫醒后那一轮的每个 `function_call` 都会记一条 debug 日志（工具名、是否算搭话），排查时直接抄名字。
 - **退避只数「主动搭话」**：那一轮如果是在回你的话（期间有人说过话），不计；渠道如果推了 `<渠道>.send-failed` 事件（如微信 24 小时窗口过期），也不计。
-- **渠道别名** `channelAliases`：`clawbridge=微信`、`qq=QQ`，只影响提示文案里的 `{by}`。
+- **渠道别名**：1.2.0 起改成「对话线索」页的三格表（`data/rhythm/channels.json`），旧的 `channelAliases` 字段已退役。
 - **发送回执核对**（`verifySpeakReceipts`，缺省开）：World 拿不到工具回执，但回执会以 `function_call_output` 写进 `<dataDir>/session-main.jsonl`。
   叫醒后记下 `call_id`，结算时读该文件尾部 512KB，按 `call_id` 找那条回执；出现失败标记（失败/过期/未连接/没发出去…）就不计入退避。
   只读尾部、只匹配自己的 `call_id`，不落盘、不记正文。找不到回执（交接/压缩后）就按原来的行为处理。
@@ -342,7 +342,7 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 | 文件 | 管什么 |
 |---|---|
 | `src/world.ts` | World 本体：事件与计时、叫醒与退避、睡眠窗口、做梦、在场探测、面板 `invoke` |
-| `src/settings.ts` | 36 项面板设置（另有一个不显示的 `maxRoundsBackup`）的类型、默认值、读盘/校验/写盘、从旧 `worlds.rhythm` 的一次性迁移 |
+| `src/settings.ts` | 35 项面板设置（另有一个不显示的 `maxRoundsBackup`）的类型、默认值、读盘/校验/写盘、从旧 `worlds.rhythm` 的一次性迁移 |
 | `src/channels.ts` | 渠道表（别名 + 可信发信人）、`channels.json` 读写、`quoteAllowed()` 信任判定、渠道名显示 |
 | `src/context.ts` | 从事件流里取「最后一句人话 / 它自己说的话」，判会话类型（群聊/私聊） |
 | `src/model-text.ts` | 给模型看的正文：开场、事实行、引用渲染、收尾（渠道中性，不写「气泡」「微信」） |

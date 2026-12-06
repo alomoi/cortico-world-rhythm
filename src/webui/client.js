@@ -74,16 +74,13 @@ const ZH = {
   stateChannelsNone: '不在渠道表里',
   stateSleepWindow: '睡眠时段',
   // 渠道页
-  quoteSection: '引用与上下文',
-  quoteSectionDesc: '唤醒时要不要带上最近对话的事实，以及什么时候把原话引进来。',
-  channelsTrust: '谁说的话可以引用',
-    channelsTrustBody: [
-    '对话窗口里的对话永远可以引用——那句话本来就在上下文中。',
-    '没在下面登记过的渠道不会出现在唤醒里，一个字都不提。',
-    '登记过、但没填可信发信人的渠道只提示「XX 上有新的消息」，不带原文。',
-    '想让谁的话被引用，就把那个人的账号 id 填进「可信发信人」，可以填多个。',
-    '按 id 认人，不按昵称：昵称谁都能改，同一句话换个名字就成了别人说的。',
-    '群聊一律只提示渠道名；控制台窗口既不引用也不提示。',
+  quoteSection: '要不要引用',
+  quoteSectionDesc: '唤醒时要不要提最近聊过的事，以及什么时候把原话引进来。',
+  channelsTrust: '谁能被引用',
+  channelsTrustBody: [
+    '对话窗口里的话永远可以引用——那句话本来就在上下文里。',
+    '别的渠道默认一句都不引用：只说「XX 上有新的消息」，不带原文。',
+    '填上账号 id 才引用它的原话（按 id 不按昵称）；群聊只提渠道名，控制台不闻不问。',
   ],
   channelsHead: ['渠道别名', '完整渠道名', '可信发信人'],
   channelsAlias: '怎么称呼它，例如 微信',
@@ -176,16 +173,13 @@ const EN = {
   stateChannelsChatWindow: 'desktop chat window',
   stateChannelsNone: 'nothing else registered',
   stateSleepWindow: 'Sleep window',
-  quoteSection: 'Quotes & context',
-  quoteSectionDesc: 'Whether a wake-up carries what was said lately, and when the exact words come along.',
+  quoteSection: 'Whether to quote',
+  quoteSectionDesc: 'Whether a wake-up mentions what was talked about lately, and when the exact words come in.',
   channelsTrust: 'Whose words may be quoted',
-    channelsTrustBody: [
-    'Messages in the chat window are always quotable: they are already in context.',
-    'A channel that is not listed below never shows up in a nudge, not even its name.',
-    'A listed channel with no trusted sender only says "there is a new message on X".',
-    'To let someone be quoted, put their account id under trusted senders (several are fine).',
-    'Ids, not nicknames: anyone can change a nickname and make their words someone else\'s.',
-    'Group chats only give the channel name; the console window is neither quoted nor mentioned.',
+  channelsTrustBody: [
+    'Anything said in the chat window is always quotable: it is already in context.',
+    'Every other channel is silent by default: "there is a new message on X", never the words.',
+    'Only a filled-in account id gets its words quoted (ids, not nicknames); group chats give the channel name alone.',
   ],
   channelsHead: ['Label', 'Channel', 'Trusted senders'],
   channelsAlias: 'What to call it, e.g. WeChat',
@@ -705,6 +699,10 @@ async function mountChannels(ctx) {
     }
     root.replaceChildren();
 
+    // 先说「要不要引用」，再说「谁能被引用」：下面那张表是给上面几个开关撑的。
+    const page = (payload.panels ?? []).find((entry) => entry.id === 'channels');
+    if ((page?.fields ?? []).length > 0) await mountForm(ctx, 'channels', { append: true });
+
     const trust = ui.sheet({ title: S.channelsTrust });
     const list = ui.h('ul');
     list.style.margin = '0 0 0 18px';
@@ -732,10 +730,6 @@ async function mountChannels(ctx) {
     bar.append(addButton, saveButton);
     card.body.append(bar, message);
     root.append(card.el);
-
-    // 渠道表下面接上「引用与上下文」那几项：它们讲的是同一件事。
-    const page = (payload.panels ?? []).find((entry) => entry.id === 'channels');
-    if ((page?.fields ?? []).length > 0) await mountForm(ctx, 'channels', { append: true });
   }
 
   await load();

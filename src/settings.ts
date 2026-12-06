@@ -62,7 +62,6 @@ export interface RhythmSettings {
   /** 安静超过这么多分钟，就认为该复习一下。 */
   contextStaleMinutes: number;
   /** 渠道别名（兼容 1.1.x）：`clawbridge=微信, qq=QQ`。渠道表里的别名优先。 */
-  channelAliases: string;
   /** 叫醒后核对工具回执，据实排除发送失败的那一轮。 */
   verifySpeakReceipts: boolean;
   /** 叫醒时探测锁屏/空闲（仅 Windows 生效）。 */
@@ -121,7 +120,6 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   contextAware: true,
   contextQuotes: true,
   contextStaleMinutes: 120,
-  channelAliases: 'clawbridge=微信, qq=QQ, qq-official=QQ',
   verifySpeakReceipts: true,
   awayDetection: true,
   awayIdleMinutes: 10,
@@ -190,7 +188,6 @@ const TEXT_LIMIT: Partial<Record<keyof RhythmSettings, number>> = {
   restWindows: 200,
   speakTools: 400,
   speakIgnore: 400,
-  channelAliases: 400,
   dreamDiary: 200,
   dreamTypes: 320,
   activityIgnore: 400,
