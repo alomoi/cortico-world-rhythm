@@ -342,7 +342,7 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 | 文件 | 管什么 |
 |---|---|
 | `src/world.ts` | World 本体：事件与计时、叫醒与退避、睡眠窗口、做梦、在场探测、面板 `invoke` |
-| `src/settings.ts` | 35 项面板设置（另有一个不显示的 `maxRoundsBackup`）的类型、默认值、读盘/校验/写盘、从旧 `worlds.rhythm` 的一次性迁移 |
+| `src/settings.ts` | 28 项面板设置（另有一个不显示的 `maxRoundsBackup`）的类型、默认值、读盘/校验/写盘、从旧 `worlds.rhythm` 的一次性迁移 |
 | `src/channels.ts` | 渠道表（别名 + 可信发信人）、`channels.json` 读写、`quoteAllowed()` 信任判定、渠道名显示 |
 | `src/context.ts` | 从事件流里取「最后一句人话 / 它自己说的话」，判会话类型（群聊/私聊） |
 | `src/model-text.ts` | 给模型看的正文：开场、事实行、引用渲染、收尾（渠道中性，不写「气泡」「微信」） |

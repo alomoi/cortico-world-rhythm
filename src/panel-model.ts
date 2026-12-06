@@ -54,7 +54,6 @@ interface PanelText {
   away: { title: string; description: string };
   channels: { title: string; description: string };
   text: { title: string; description: string };
-  advanced: { title: string; description: string };
 }
 
 const ZH: PanelText = {
@@ -86,10 +85,6 @@ const ZH: PanelText = {
     title: '文案',
     description: '提示词正文不在这里改，改文件更自由。这一页只说清改哪儿、怎么改。',
   },
-  advanced: {
-    title: '高级',
-    description: '影子模式、引用细节、说话工具识别与旧版兼容项。改坏了可以恢复默认值。',
-  },
 };
 
 const EN: PanelText = {
@@ -120,10 +115,6 @@ const EN: PanelText = {
   text: {
     title: 'Wording',
     description: 'The prompt texts are edited as a file rather than here. This page only says where and how.',
-  },
-  advanced: {
-    title: 'Advanced',
-    description: 'Shadow mode, quoting details, speech-tool detection and legacy keys. Anything broken can be reset to the defaults.',
   },
 };
 
@@ -217,17 +208,6 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     bool('awayIdleProbe', t.awayIdleProbeTitle, t.awayIdleProbeDescription, { child: true, dependsOn: 'awayDetection' }),
   ];
 
-  /** 高级：影子模式、引用、说话工具识别、旧版兼容。渠道别名留在这里，因为三格表已经能改名。 */
-  const advanced: PanelField[] = [
-    bool('dryRun', t.dryRunTitle, t.dryRunDescription),
-    bool('verifySpeakReceipts', t.verifyReceiptsTitle, t.verifyReceiptsDescription),
-    text('speakTools', t.speakToolsTitle, t.speakToolsDescription, 'qq_send, clawbridge_send'),
-    text('speakIgnore', t.speakIgnoreTitle, t.speakIgnoreDescription, 'minecraft_say'),
-    bool('speakMatchAnywhere', t.speakAnywhereTitle, t.speakAnywhereDescription),
-    bool('knownChannelsOnly', t.knownChannelsTitle, t.knownChannelsDescription),
-    text('activityIgnore', t.activityIgnoreTitle, t.activityIgnoreDescription, 'qq.system*'),
-  ];
-
   /** 对话带来的那几项：带不带事实、什么时候引原话、多久算陈旧。和渠道表同一页。 */
   const quote: PanelField[] = [
     bool('contextAware', t.contextAwareTitle, t.contextAwareDescription),
@@ -243,6 +223,5 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     { id: 'away', ...s.away, fields: away },
     { id: 'channels', ...s.channels, fields: quote },
     { id: 'text', ...s.text, fields: [] },
-    { id: 'advanced', ...s.advanced, fields: advanced },
   ];
 }

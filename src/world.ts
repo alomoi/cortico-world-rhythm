@@ -702,10 +702,10 @@ export class RhythmWorld implements World {
   private isSpeakTool(name: string): boolean {
     const lower = name.trim().toLowerCase();
     if (!lower) return false;
-    if (this.inNameList(this.settings.speakIgnore, lower)) return false;
-    const explicit = this.settings.speakTools || DEFAULT_SPEAK_TOOLS;
+    if (this.inNameList(this.adv('speakIgnore', ''), lower)) return false;
+    const explicit = this.adv('speakTools', '') || DEFAULT_SPEAK_TOOLS;
     if (this.inNameList(explicit, lower)) return true;
-    if (this.settings.speakMatchAnywhere) {
+    if (this.adv('speakMatchAnywhere', false)) {
       for (const verb of SPEECH_VERBS) if (lower.includes(verb)) return true;
       return false;
     }
@@ -904,8 +904,8 @@ export class RhythmWorld implements World {
       wakeHint: s.wakeHint !== false,
       wakeGapMinutes: Math.floor(numberIn(s.wakeGapMinutes, 30, 1, 240)),
       wakeHintSeconds: Math.floor(numberIn(s.wakeHintSeconds, DEFAULT_WAKE_HINT_SECONDS, 10, 300)),
-      verifySpeakReceipts: s.verifySpeakReceipts !== false,
-      dryRun: s.dryRun === true,
+      verifySpeakReceipts: this.adv('verifySpeakReceipts', true) !== false,
+      dryRun: this.adv('dryRun', false) === true,
       contextAware: s.contextAware !== false,
       contextQuotes: s.contextQuotes !== false,
       contextStaleMinutes: Math.floor(numberIn(s.contextStaleMinutes, 120, 0, 1440)),
@@ -919,8 +919,31 @@ export class RhythmWorld implements World {
       dreamAfterMinutes: Math.floor(numberIn(s.dreamAfterMinutes, 60, 10, 720)),
       dreamMaxPerNight: Math.floor(numberIn(s.dreamMaxPerNight, 1, 1, 3)),
       dreamDiary: typeof s.dreamDiary === 'string' ? s.dreamDiary.trim() : 'workspace/partner/dreams.md',
-      knownChannelsOnly: s.knownChannelsOnly === true,
+      knownChannelsOnly: this.adv('knownChannelsOnly', false) === true,
       onlyWhenIdle: s.onlyWhenIdle !== false,
+    };
+  }
+
+  /**
+   * 高级项住在宿主配置段（`worlds.rhythm.*`，控制台「配置」页那张「高级设置」卡片）。
+   * 读不到就用出厂值——只有这几个键，不再从 settings.json 读，省得两处说法打架。
+   */
+  private adv<T extends boolean | string>(key: string, fallback: T): T {
+    const raw = (this.opts.cfg as unknown as Record<string, unknown>)[key];
+    return typeof raw === typeof fallback ? (raw as T) : fallback;
+  }
+
+  /** 诊断文件里也要看得到这几个键，值来自宿主配置段。 */
+  private advancedSnapshot(): Record<string, unknown> {
+    return {
+      dryRun: this.adv('dryRun', false),
+      verifySpeakReceipts: this.adv('verifySpeakReceipts', true),
+      speakTools: this.adv('speakTools', ''),
+      speakIgnore: this.adv('speakIgnore', ''),
+      speakMatchAnywhere: this.adv('speakMatchAnywhere', false),
+      knownChannelsOnly: this.adv('knownChannelsOnly', false),
+      activityIgnore: this.adv('activityIgnore', ''),
+      debug: this.adv('debug', false),
     };
   }
 
@@ -1025,8 +1048,8 @@ export class RhythmWorld implements World {
 
   /** `activityIgnore` 是否命中：精确匹配，或以 * 结尾的前缀匹配。 */
   private isIgnored(type: string): boolean {
-    const raw = this.settings.activityIgnore;
-    if (typeof raw !== 'string' || raw.trim() === '') return false;
+    const raw = this.adv('activityIgnore', '');
+    if (raw.trim() === '') return false;
     for (const entry of raw.split(',')) {
       const pattern = entry.trim();
       if (!pattern) continue;
@@ -2145,7 +2168,7 @@ export class RhythmWorld implements World {
       platform: { os: process.platform, arch: process.arch, node: process.version },
       timezone: this.opts.timezone,
       // 设置文件里的全量快照（不含聊天内容）；debug 仍在宿主配置里
-      config: { ...this.settings, debug: this.opts.cfg.debug === true },
+      config: { ...this.settings, ...this.advancedSnapshot(), debug: this.advancedSnapshot().debug },
       settings: {
         file: settingsPath(this.opts.dataDir),
         migrated: this.settingsMigrated,

@@ -13,84 +13,69 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { writeJsonAtomic } from './state.ts';
 
-export interface RhythmSettings {
   /** 安静多少分钟后第一次唤醒；也是之后每次间隔的基数（乘搭话意愿）。0 关闭计时。 */
-  quietMinutes: number;
+export interface RhythmSettings {
   /** 一段安静里最多叫醒几次；0 表示不限。搭话意愿开着时它不参与判定。 */
-  maxRounds: number;
+  quietMinutes: number;
   /** 搭话意愿开着时，用户填过的次数寄存在这里，关掉意愿时再填回去。不出现在面板上。 */
-  maxRoundsBackup: number;
+  maxRounds: number;
   /** 间隔的随机浮动比例（0–0.5）。 */
-  jitter: number;
+  maxRoundsBackup: number;
   /** 睡眠时段 `HH:MM-HH:MM`；留空表示不启用。 */
-  sleepWindow: string;
+  jitter: number;
   /** 休息时段，可写多个，逗号分隔。 */
-  restWindows: string;
+  sleepWindow: string;
   /** 一天最多叫醒几次；0 表示不限。 */
-  dailyCap: number;
+  restWindows: string;
   /** 搭话意愿：按未回应次数递减再次叫醒的频率。 */
-  willingnessEnabled: boolean;
+  dailyCap: number;
   /** 意愿最低时的绝对封顶（分钟）。 */
-  willingnessMaxMinutes: number;
+  willingnessEnabled: boolean;
   /** 递减期间是否加一句情绪提示。 */
-  willingnessHint: boolean;
+  willingnessMaxMinutes: number;
   /** 到点按概率跳过这一次（0–1）。预留，不进界面。 */
-  skipChance: number;
+  willingnessHint: boolean;
   /** 睡眠时段的两条提示。 */
-  sleepHint: boolean;
+  skipChance: number;
   /** 入睡预告与真正入睡之间的宽限期（分钟）；0 = 两段合成一段。 */
+  sleepHint: boolean;
   bedtimeGraceMinutes: number;
-  sleepJitterMinutes: number;
   /** 被吵醒时的兜底提示。 */
-  wakeHint: boolean;
+  sleepJitterMinutes: number;
   /** 同一场打扰的合并间隔（分钟）。 */
-  wakeGapMinutes: number;
+  wakeHint: boolean;
   /** 「被吵醒」提示的保鲜期（秒）。 */
-  wakeHintSeconds: number;
-  /** 额外认定为「搭话」的工具名，逗号分隔。 */
-  speakTools: string;
-  /** 不算「搭话」的工具名，逗号分隔。 */
-  speakIgnore: string;
-  /** 宽松匹配：工具名里出现说话动词就算。 */
-  speakMatchAnywhere: boolean;
-  /** 影子模式：只计算与记日志，不投递事件。 */
-  dryRun: boolean;
+  wakeGapMinutes: number;
   /** 叫醒正文里带「最后谁在说话 / 它上次开口有没有被接」这些事实。 */
-  contextAware: boolean;
+  wakeHintSeconds: number;
   /** 允许在上下文可能丢失时引用原话。 */
-  contextQuotes: boolean;
+  contextAware: boolean;
   /** 安静超过这么多分钟，就认为该复习一下。 */
-  contextStaleMinutes: number;
-  /** 渠道别名（兼容 1.1.x）：`clawbridge=微信, qq=QQ`。渠道表里的别名优先。 */
-  /** 叫醒后核对工具回执，据实排除发送失败的那一轮。 */
-  verifySpeakReceipts: boolean;
+  contextQuotes: boolean;
   /** 叫醒时探测锁屏/空闲（仅 Windows 生效）。 */
-  awayDetection: boolean;
+  contextStaleMinutes: number;
   /** 超过这么多分钟无输入，就提示「可能在忙」。 */
-  awayIdleMinutes: number;
+  awayDetection: boolean;
   /** 锁屏期间跳过叫醒。 */
-  pauseWhenLocked: boolean;
+  awayIdleMinutes: number;
   /** 是否把探测结果写进叫醒正文。 */
-  awayHint: boolean;
+  pauseWhenLocked: boolean;
   /** 是否用 Add-Type 取键鼠空闲秒数（会触发运行时编译）。 */
-  awayIdleProbe: boolean;
+  awayHint: boolean;
   /** 夜里做梦总开关。 */
-  dreamEnabled: boolean;
+  awayIdleProbe: boolean;
   /** 每夜做梦的概率（0–1）。 */
-  dreamChance: number;
+  dreamEnabled: boolean;
   /** 入睡多久后才可能做梦。 */
-  dreamAfterMinutes: number;
+  dreamChance: number;
   /** 一夜最多几次梦。 */
-  dreamMaxPerNight: number;
+  dreamAfterMinutes: number;
   /** 自定义梦境类型词，逗号分隔；留空则用 messages.json 里的（缺省内置）。 */
-  dreamTypes: string;
+  dreamMaxPerNight: number;
   /** 梦的小本本路径（相对 Coo 的工作区）；留空则不提示。 */
-  dreamDiary: string;
-  /** 只用旧白名单判断「有人回来了」。 */
-  knownChannelsOnly: boolean;
-  /** 不算「有人回来了」的事件类型，逗号分隔。 */
-  activityIgnore: string;
+  dreamTypes: string;
   /** 主循环忙时先不叫醒。 */
+  dreamDiary: string;
   onlyWhenIdle: boolean;
 }
 
@@ -113,14 +98,9 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   wakeHint: true,
   wakeGapMinutes: 30,
   wakeHintSeconds: 90,
-  speakTools: 'pet_say, pet_ask, console_send, clawbridge_send',
-  speakIgnore: '',
-  speakMatchAnywhere: false,
-  dryRun: false,
   contextAware: true,
   contextQuotes: true,
   contextStaleMinutes: 120,
-  verifySpeakReceipts: true,
   awayDetection: true,
   awayIdleMinutes: 10,
   pauseWhenLocked: false,
@@ -132,8 +112,6 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   dreamMaxPerNight: 1,
   dreamTypes: '',
   dreamDiary: 'partner/dreams.md',
-  knownChannelsOnly: false,
-  activityIgnore: '',
   onlyWhenIdle: true,
 };
 
@@ -177,20 +155,17 @@ const NUMBER_KEYS = new Set<keyof RhythmSettings>([
   'dreamChance', 'dreamAfterMinutes', 'dreamMaxPerNight',
 ]);
 const BOOLEAN_KEYS = new Set<keyof RhythmSettings>([
-  'willingnessEnabled', 'willingnessHint', 'sleepHint', 'wakeHint', 'speakMatchAnywhere',
-  'dryRun', 'contextAware', 'contextQuotes', 'verifySpeakReceipts', 'awayDetection',
-  'pauseWhenLocked', 'awayHint', 'awayIdleProbe', 'dreamEnabled', 'knownChannelsOnly', 'onlyWhenIdle',
+  'willingnessEnabled', 'willingnessHint', 'sleepHint', 'wakeHint',
+  'contextAware', 'contextQuotes', 'awayDetection',
+  'pauseWhenLocked', 'awayHint', 'awayIdleProbe', 'dreamEnabled', 'onlyWhenIdle',
 ]);
 
 /** 文本键的上限：够写多个渠道别名，又不至于把整段提示词塞进来。 */
 const TEXT_LIMIT: Partial<Record<keyof RhythmSettings, number>> = {
   sleepWindow: 32,
   restWindows: 200,
-  speakTools: 400,
-  speakIgnore: 400,
   dreamDiary: 200,
   dreamTypes: 320,
-  activityIgnore: 400,
 };
 
 function pickOne(key: keyof RhythmSettings, value: unknown): { ok: boolean; value?: unknown } {

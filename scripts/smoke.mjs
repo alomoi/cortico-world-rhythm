@@ -84,14 +84,26 @@ const NEW_CASE_DEFAULTS = {
   awayHint: true,
 };
 
+/** 这几项住在宿主配置段里，不进 settings.json。 */
+const ADVANCED_KEYS = [
+  'dryRun', 'verifySpeakReceipts', 'speakTools', 'speakIgnore',
+  'speakMatchAnywhere', 'knownChannelsOnly', 'activityIgnore',
+];
+
 function harness(cfgOverrides = {}, opts = {}) {
   const dir = opts.dir ?? join(SCRATCH_ROOT, `case-${++caseIndex}`);
   mkdirSync(dir, { recursive: true });
   const ctx = fakeWorldContext(definition, ctxOptions(dir));
   const cfg = { ...NEW_CASE_DEFAULTS, ...cfgOverrides };
-  // enabled / debug 仍走宿主配置，其余全部写进插件的 settings.json（1.2.0 起）
-  const { enabled = true, debug = false, ...settings } = cfg;
-  Object.assign(ctx.cfg, { enabled, debug });
+  // enabled / debug 与高级项走宿主配置段（worlds.rhythm.*），其余写进插件的 settings.json。
+  const { enabled = true, debug = false, ...rest } = cfg;
+  const advanced = {};
+  const settings = {};
+  for (const [key, value] of Object.entries(rest)) {
+    if (ADVANCED_KEYS.includes(key)) advanced[key] = value;
+    else settings[key] = value;
+  }
+  Object.assign(ctx.cfg, { enabled, debug, ...advanced });
   writeSettings(dir, settings);
   const world = definition.create(ctx);
   const events = [];
@@ -186,13 +198,15 @@ const readState = (h) => JSON.parse(readFileSync(stateFilePath(join(h.dir, 'depl
 // ── 0. 配置缺省值 ──────────────────────────────────────────────────────────
 console.log('config defaults:');
 {
-  // 1.2.0 起设置在插件自己的 settings.json 里；宿主配置段只剩 debug
+  // 1.2.0 起设置在插件自己的 settings.json 里；宿主配置段只剩 「高级设置」那几项
   const host = definition.defaults();
-  check('the host section keeps only enabled and debug', Object.keys(host).sort().join(',') === 'debug,enabled', JSON.stringify(host));
+  check('the host section keeps the advanced keys only',
+    Object.keys(host).sort().join(',') === 'activityIgnore,debug,dryRun,enabled,knownChannelsOnly,speakIgnore,speakMatchAnywhere,speakTools,verifySpeakReceipts',
+    JSON.stringify(host));
   const d = SETTINGS_DEFAULTS;
   check('onlyWhenIdle defaults on', d.onlyWhenIdle === true);
-  check('knownChannelsOnly defaults off', d.knownChannelsOnly === false);
-  check('activityIgnore defaults empty', d.activityIgnore === '');
+  check('knownChannelsOnly defaults off (host section)', host.knownChannelsOnly === false);
+  check('activityIgnore defaults empty (host section)', host.activityIgnore === '');
   check('sleep window defaults to 22:00-08:00', d.sleepWindow === '22:00-08:00');
   check('rest windows default empty', d.restWindows === '');
   check('dailyCap defaults to 12', d.dailyCap === 12);
@@ -205,7 +219,7 @@ console.log('config defaults:');
   check('wakeHint defaults on', d.wakeHint === true);
   check('wakeGapMinutes defaults to 30', d.wakeGapMinutes === 30);
   check('wakeHintSeconds defaults to 90', d.wakeHintSeconds === 90);
-  check('dryRun defaults off', d.dryRun === false);
+  check('dryRun defaults off (host section)', host.dryRun === false);
   check('contextAware defaults on', d.contextAware === true);
   check('contextQuotes defaults on', d.contextQuotes === true);
   check('there is no name setting any more', d.userName === undefined);
@@ -218,9 +232,9 @@ console.log('config defaults:');
   check('dreaming defaults on', d.dreamEnabled === true);
   check('dream chance defaults to 0.3', d.dreamChance === 0.3);
   check('dream diary defaults to the workspace-relative path', d.dreamDiary === 'partner/dreams.md');
-  check('speakTools defaults to the four known send tools', /pet_say/.test(d.speakTools) && /clawbridge_send/.test(d.speakTools));
-  check('speakIgnore defaults empty', d.speakIgnore === '');
-  check('loose speak matching defaults off', d.speakMatchAnywhere === false);
+  check('the tool lists are empty by default (auto detection)', host.speakTools === '' && host.speakIgnore === '');
+  check('loose speak matching defaults off (host section)', host.speakMatchAnywhere === false);
+  check('receipt checks default on (host section)', host.verifySpeakReceipts === true);
 }
 
 // ── 1. 安静计时与第一次唤醒 ────────────────────────────────────────────────
@@ -230,7 +244,7 @@ console.log('config groups: the host page only keeps the diagnostics switch:');
   const groups = cfgmod.rhythmConfigGroups('zh');
   check('one group is declared', groups.length === 1, String(groups.length));
   const paths = groups.flatMap((g) => Object.keys(g.schema.properties));
-  check('only debug is exposed there', paths.length === 1 && paths[0] === 'worlds.rhythm.debug', paths.join(','));
+  check('every advanced key is exposed there', paths.length === 8, paths.join(','));
   const hostDefaults = Object.keys(cfgmod.RHYTHM_DEFAULTS).filter((key) => key !== 'enabled');
   const missing = hostDefaults.filter((key) => !paths.includes(`worlds.rhythm.${key}`));
   check('every host default has a visible setting', missing.length === 0, missing.join(','));
@@ -2652,7 +2666,7 @@ console.log('panel: load hands every page the same picture:');
   await boot(h);
   const ui = h.world.webUi('zh');
   const snap = await ui.invoke('state', 'load', []);
-  check('eight pages are declared', Array.isArray(snap.panels) && snap.panels.length === 8, String(snap.panels?.length));
+  check('seven pages are declared', Array.isArray(snap.panels) && snap.panels.length === 7, String(snap.panels?.length));
   check('every page id is a plain slug', snap.panels.every((page) => /^[a-z0-9-]+$/.test(page.id)), snap.panels.map((page) => page.id).join(','));
   check('every page carries a title and a description', snap.panels.every((page) => `${page.title}${page.description ?? ''}`.length > 4));
   const nudgePage = snap.panels.find((page) => page.id === 'nudge');
@@ -2703,7 +2717,7 @@ console.log('panel: resetting puts back only the keys it was asked about:');
   check('reset answers ok', one.ok === true && one.reset === 1, JSON.stringify(one));
   check('the key is back to the factory value', settingsOf(h).quietMinutes === SETTINGS_DEFAULTS.quietMinutes, String(settingsOf(h).quietMinutes));
   check('and its neighbour is left alone', settingsOf(h).maxRounds === 5, String(settingsOf(h).maxRounds));
-  const all = await ui.invoke('advanced', 'reset', []);
+  const all = await ui.invoke('state', 'reset', []);
   check('an empty list resets everything', all.ok === true && settingsOf(h).maxRounds === SETTINGS_DEFAULTS.maxRounds, String(settingsOf(h).maxRounds));
   await h.world.stop();
 }
@@ -3734,9 +3748,9 @@ console.log('panel: quotes and context sit with the channels:');
   const keys = (page?.fields ?? []).map((field) => field.key);
   check('the channels page carries the quotation settings', keys.join(',') === 'contextAware,contextQuotes,contextStaleMinutes', keys.join(','));
   check('and two of them hang off the context switch', (page?.fields ?? []).filter((field) => field.dependsOn === 'contextAware').length === 2);
-  const advanced = (payload.panels ?? []).find((one) => one.id === 'advanced');
-  const left = (advanced?.fields ?? []).filter((field) => ['contextAware', 'contextQuotes', 'contextStaleMinutes'].includes(field.key));
-  check('the advanced page no longer carries them', left.length === 0, left.map((field) => field.key).join(','));
+  const gone = (payload.panels ?? []).filter((one) => one.id === 'advanced');
+  check('the advanced page is gone', gone.length === 0);
+  check('no page carries them twice', (payload.panels ?? []).filter((one) => (one.fields ?? []).some((field) => field.key === 'contextAware')).length === 1);
   await h.world.stop();
 }
 

@@ -114,7 +114,6 @@ const ZH = {
   textReloadDone: '补齐了；现有内容没动。',
   textPath: '文件位置',
   // 高级页
-  advancedNote: '这些键一般不用动。改坏了可以在这一页恢复默认值。',
 };
 
 const EN = {
@@ -211,7 +210,6 @@ const EN = {
   textReload: 'Add the missing keys back',
   textReloadDone: 'Done; existing content untouched.',
   textPath: 'File',
-  advancedNote: 'These are rarely needed. Anything broken can be reset to the factory values on this page.',
 };
 
 /** 小工具：一段灰字说明。 */
@@ -817,6 +815,5 @@ export default {
     away: { mount: panelMount((ctx) => mountForm(ctx, 'away')) },
     channels: { mount: panelMount(mountChannels) },
     text: { mount: panelMount(mountText) },
-    advanced: { mount: panelMount((ctx) => mountForm(ctx, 'advanced')) },
   },
 };
