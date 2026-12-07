@@ -2,8 +2,10 @@
 # 用法：右键 → 使用 PowerShell 运行；或在控制台里
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 #
-# 注意：全程用 -LiteralPath / 直接拼字符串，不做通配符展开——
-# 路径里带 [ ] * ? 这类字符时，PowerShell 5.1 的 -Path 会当成通配符而找不到文件。
+# 注意两件事：
+# 1) 全程用 -LiteralPath / 直接拼字符串，不做通配符展开——路径里带 [ ] * ? 时，
+#    PowerShell 5.1 的 -Path 会当成通配符而找不到文件。
+# 2) pnpm 必须在 <Coopanion>\data\extensions 里跑，否则会装到当前目录去。
 
 $ErrorActionPreference = 'Stop'
 
@@ -43,6 +45,7 @@ if ($running.Count -gt 0) {
 $ext = Join-Path $app 'data\extensions'
 $store = Join-Path $app 'data\pnpm\store\v11'
 $pnpm = Join-Path $app 'resources\app\node_modules\pnpm\bin\pnpm.cjs'
+$target = Join-Path $ext 'node_modules\cortico-world-rhythm\package.json'
 if (-not (Test-Path -LiteralPath $pnpm)) {
   Write-Host "[X] 没找到 Coopanion 自带的 pnpm：$pnpm" -ForegroundColor Red
   Write-Host '    这个版本的 Coopanion 可能太旧，先升级客户端。'
@@ -58,17 +61,31 @@ Write-Host "  安装包：$tgz"
 Write-Host "  目标目录：$ext"
 Write-Host ''
 
-# 参数逐个加引号：路径里有空格也不会被拆开
-$proc = Start-Process -FilePath $exe -ArgumentList @(
-  "`"$pnpm`"", 'add', "`"$tgz`"",
-  '--ignore-workspace', '--store-dir', "`"$store`"", '--config.minimumReleaseAge=0'
-) -NoNewWindow -Wait -PassThru
+# -WorkingDirectory 是重点：pnpm 必须在 extensions 目录里跑
+# store 目录版本号不一定是 v11：有就用，没有就让 pnpm 用自己的默认仓库
+$pnpmArgs = @("`"$pnpm`"", 'add', "`"$tgz`"", '--ignore-workspace')
+if (Test-Path -LiteralPath $store) { $pnpmArgs += @('--store-dir', "`"$store`"") }
+$pnpmArgs += @('--config.minimumReleaseAge=0')
+$proc = Start-Process -FilePath $exe -ArgumentList $pnpmArgs -WorkingDirectory $ext -NoNewWindow -Wait -PassThru
 
 if ($proc.ExitCode -ne 0) {
   Write-Host ''
   Write-Host "[X] 安装失败（退出码 $($proc.ExitCode)）。把上面的输出发给我看看。" -ForegroundColor Red
   Read-Pause
   exit $proc.ExitCode
+}
+
+# 装完核对版本：装错了宁可当场报错
+$version = 'unknown'
+try {
+  $version = (Get-Content -LiteralPath $target -Raw -Encoding UTF8 | ConvertFrom-Json).version
+} catch { }
+Write-Host ''
+Write-Host "  已安装版本：$version"
+if ($version -ne '1.2.0') {
+  Write-Host "[X] 版本不对，还是 $version。请把上面的输出发给我看看。" -ForegroundColor Red
+  Read-Pause
+  exit 1
 }
 
 Write-Host ''
