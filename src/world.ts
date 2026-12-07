@@ -71,7 +71,7 @@ import { awaySentence, nudgeText, type ModelLanguage, type NudgeQuote } from './
 import { detectPresence, UNKNOWN_PRESENCE, type Presence } from './presence.ts';
 import { appendDebugLine, pluginVersion, writeDiagnostics } from './diagnostics.ts';
 import { loadState, localDayKey, saveState, stateFilePath, writeJsonAtomic, type RhythmState } from './state.ts';
-import { loadSettings, parseDreamTypes, saveSettings, settingsPath, SETTINGS_DEFAULTS, type RhythmSettings } from './settings.ts';
+import { loadSettings, parseDreamTypes, saveSettings, settingsPath, SETTINGS_DEFAULTS, SETTINGS_RANGES, type RhythmSettings } from './settings.ts';
 import { rhythmPanels } from './panel-model.ts';
 import { uiText, type LampInfo } from './ui-text.ts';
 import { formatClock, matchWindow, minutesOfDay, minutesUntilWindowEnd, parseWindowList, type ClockWindow } from './windows.ts';
@@ -322,6 +322,18 @@ export class RhythmWorld implements World {
    * 判定逻辑一律复用 tick / nudge / composeNudge，面板里不另写一套判断，
    * 免得界面上说「马上就会唤醒」而真实排程另有说法。
    */
+  /** 「已按边界保存」的提示一句：字段名取面板里的标题，没有就用键名。 */
+  private rangeNote(key: string, min: number, max: number, next: number): string {
+    const language = this.uiLanguage ?? 'zh';
+    const field = rhythmPanels(language)
+      .flatMap((panel) => panel.fields)
+      .find((one) => one.key === key);
+    const label = field?.label ?? key;
+    return language === 'zh'
+      ? `${label}：可填 ${min}–${max}，已按 ${next} 保存`
+      : `${label}: allowed ${min}-${max}, saved as ${next}`;
+  }
+
   private async panelInvoke(panel: string, method: string, args: unknown[]): Promise<unknown> {
     switch (method) {
       case 'load':
@@ -345,13 +357,23 @@ export class RhythmWorld implements World {
         } else if (rounds > 0) {
           values.maxRoundsBackup = rounds;
         }
+        // 超出范围的数值夹到边界，并当场告诉用户——不能「填了 5 、实际按 10 跑」。
+        const notes: string[] = [];
+        for (const [key, [min, max]] of Object.entries(SETTINGS_RANGES)) {
+          const raw = values[key];
+          if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+          const next = Math.min(max, Math.max(min, raw));
+          if (next === raw) continue;
+          values[key] = next;
+          notes.push(this.rangeNote(key, min, max, next));
+        }
         const saved = saveSettings(settingsPath(this.opts.dataDir), values);
         if (saved.problems.length) return { ok: false, problems: saved.problems };
         this.settings = saved.settings;
         this.settingsProblems = [];
-        this.host?.log.info('作息:设置已从面板保存');
+        this.host?.log.info('作息:设置已从面板保存', { clamped: notes.length });
         this.writeStatus();
-        return { ok: true };
+        return notes.length ? { ok: true, notes } : { ok: true };
       }
       case 'reset': {
         const keys = Array.isArray(args[0]) ? args[0] : Object.keys(SETTINGS_DEFAULTS);
@@ -1027,7 +1049,7 @@ export class RhythmWorld implements World {
       quietMinutes: numberIn(s.quietMinutes, 45, 0, 720),
       // 0 表示不限；正数即上限，没有额外的数字上限
       maxRounds: Math.max(0, Math.floor(numberIn(s.maxRounds, 0, 0, Number.MAX_SAFE_INTEGER))),
-      jitter: numberIn(s.jitter, 0.2, 0, 0.5),
+      jitter: numberIn(s.jitter, 0.2, ...SETTINGS_RANGES.jitter),
       dailyCap: Math.floor(numberIn(s.dailyCap, 8, 0, 1000)),
       willingnessEnabled: s.willingnessEnabled === true,
       willingnessMaxMinutes: Math.floor(numberIn(s.willingnessMaxMinutes, 480, 60, 720)),
@@ -1039,7 +1061,7 @@ export class RhythmWorld implements World {
       sleepJitterMinutes: Math.floor(numberIn(s.sleepJitterMinutes, 15, 0, 120)),
       wakeHint: s.wakeHint !== false,
       wakeGapMinutes: Math.floor(numberIn(s.wakeGapMinutes, 30, 1, 240)),
-      wakeHintSeconds: Math.floor(numberIn(s.wakeHintSeconds, DEFAULT_WAKE_HINT_SECONDS, 10, 300)),
+      wakeHintSeconds: Math.floor(numberIn(s.wakeHintSeconds, DEFAULT_WAKE_HINT_SECONDS, ...SETTINGS_RANGES.wakeHintSeconds)),
       verifySpeakReceipts: this.adv('verifySpeakReceipts', true) !== false,
       dryRun: this.adv('dryRun', false) === true,
       contextAware: s.contextAware !== false,
@@ -1052,8 +1074,8 @@ export class RhythmWorld implements World {
       awayIdleProbe: s.awayIdleProbe === true,
       dreamEnabled: s.dreamEnabled === true,
       dreamChance: numberIn(s.dreamChance, 0.3, 0, 1),
-      dreamAfterMinutes: Math.floor(numberIn(s.dreamAfterMinutes, 60, 10, 720)),
-      dreamMaxPerNight: Math.floor(numberIn(s.dreamMaxPerNight, 1, 1, 3)),
+      dreamAfterMinutes: Math.floor(numberIn(s.dreamAfterMinutes, 60, ...SETTINGS_RANGES.dreamAfterMinutes)),
+      dreamMaxPerNight: Math.floor(numberIn(s.dreamMaxPerNight, 1, ...SETTINGS_RANGES.dreamMaxPerNight)),
       dreamDiary: typeof s.dreamDiary === 'string' ? s.dreamDiary.trim() : 'workspace/partner/dreams.md',
       knownChannelsOnly: this.adv('knownChannelsOnly', false) === true,
       onlyWhenIdle: s.onlyWhenIdle !== false,
@@ -1564,7 +1586,14 @@ export class RhythmWorld implements World {
   private planDream(window: ClockWindow, now: number, limits: Limits): void {
     if (!limits.dreamEnabled) return;
     const duration = ((window.end - window.start) + 1440) % 1440;
-    if (duration <= limits.dreamAfterMinutes + 60) return;
+    if (duration <= limits.dreamAfterMinutes + 60) {
+      // 静默跳过会让排障的人以为「做梦坏了」；记一笔说清楚。
+      this.host?.log.info('作息:窗口太短，今夜不做梦', {
+        windowMinutes: duration,
+        dreamAfterMinutes: limits.dreamAfterMinutes,
+      });
+      return;
+    }
     const random = this.opts.random ?? Math.random;
     const chance = limits.dreamChance;
     const roll = random();
@@ -2137,13 +2166,18 @@ export class RhythmWorld implements World {
           const selfAt = this.quoteStamp(saidRaw.at, now);
           const kind = personLine?.kind;
           const personText = personLine && kind !== 'group' ? personLine.text : '';
+          // 自己那句的原文可能没了（旧版本的状态文件、或程序被关掉后重启）：
+          // 那就退回「只知道有这一渠道、不发原文」的说法，不拿空字符串去当引用。
+          const selfText = saidRaw.text.trim();
           if (trustedPerson && personText) {
             exchange = { at: this.quoteStamp(personLine.at, now), channel: label, text: personText, kind };
           } else {
             // 登记过但没填 id / 没对上 id：只点渠道名，不带对方原话
             exchangeBare = { at: selfAt, channel: label, kind };
           }
-          quoteSelf = { at: selfAt, text: saidRaw.text, channel: label, answered: saidRaw.answered || !!exchange };
+          if (selfText) {
+            quoteSelf = { at: selfAt, text: selfText, channel: label, answered: saidRaw.answered || !!exchange };
+          }
           this.handoffAt = 0;
         }
       }
@@ -2391,7 +2425,13 @@ export class RhythmWorld implements World {
         channels: [...this.channelPrefixes].sort(),
         messageProblems: this.messageProblems,
       },
-      state: this.state,
+      // 自己上一句话的原文不进诊断文件（那是聊天正文），只留时刻与渠道。
+      state: {
+        ...this.state,
+        lastSaid: this.state.lastSaid
+          ? { at: this.state.lastSaid.at, channel: this.state.lastSaid.channel }
+          : null,
+      },
       status: {
         nudgesToday: this.state.nudgesToday,
         unanswered: this.state.unanswered,

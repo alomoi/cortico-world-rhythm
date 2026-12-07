@@ -2364,6 +2364,21 @@ console.log('status says capped instead of showing a phantom time:');
   await h.world.stop();
 }
 
+console.log('context: a lost line degrades to the channel without a quote:');
+{
+  at('2026-11-02T15:00:00+08:00');
+  const h = harness({ quietMinutes: 15, contextStaleMinutes: 0 });
+  await boot(h);
+  advance(20);
+  h.world.state.lastSaid = { at: Date.now() - 5 * 60_000, text: '', channel: 'desktop-pet' };
+  h.world.tick();
+  const text = h.pushes.length ? String(h.pushes.at(-1).spec.render()) : '(no push)';
+  check('the channel is named or the line is dropped', !text.includes('你说：「」'), text);
+  check('nothing empty is quoted', !text.includes('「」'), text);
+  check('but no empty quote is printed', !text.includes('你说：「」') && !text.includes('你说：「'), text);
+  await h.world.stop();
+}
+
 console.log('diagnostics: off by default; on writes a shareable bundle:');
 {
   at('2026-11-02T09:00:00+08:00');
@@ -2395,6 +2410,14 @@ console.log('diagnostics: off by default; on writes a shareable bundle:');
   const status = JSON.parse(readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'status.json'), 'utf8'));
   check('status exposes the version', status.version === pkg.version, String(status.version));
   check('status exposes debug', status.debug === true);
+
+  // 自己上一句话的原文不能进诊断文件
+  h.world.state.lastSaid = { at: Date.parse('2026-11-02T09:05:00+08:00'), text: '秘密句子不该出现', channel: 'desktop-pet' };
+  h.world.persist();
+  const diag2 = JSON.parse(readFileSync(diagFile, 'utf8'));
+  check('the diagnostics file keeps only the time and the channel', diag2.state?.lastSaid?.channel === 'desktop-pet' && diag2.state?.lastSaid?.text === undefined,
+    JSON.stringify(diag2.state?.lastSaid));
+  check('and the words themselves are not in the file', !readFileSync(diagFile, 'utf8').includes('秘密句子'));
   await h.world.stop();
 }
 
@@ -2847,6 +2870,35 @@ console.log('panel: saving from a page writes the file and takes effect at once:
   const stranger = await ui.invoke('nudge', 'save', [{ escape: 'yes', quietMinutes: 6 }]);
   check('a key outside the list is dropped', stranger.ok === true && settingsOf(h).escape === undefined, JSON.stringify(settingsOf(h).escape));
   check('while the good key in the same save still lands', settingsOf(h).quietMinutes === 6, String(settingsOf(h).quietMinutes));
+  await h.world.stop();
+}
+
+console.log('panel: a value outside the range is clamped and said out loud:');
+{
+  at('2026-11-03T09:00:00+08:00');
+  const h = harness({ dreamAfterMinutes: 60 });
+  await boot(h);
+  const ui = h.world.webUi('zh');
+  const low = await ui.invoke('dream', 'save', [{ dreamAfterMinutes: 3 }]);
+  check('a too-small value is accepted but clamped', low.ok === true && settingsOf(h).dreamAfterMinutes === 10, JSON.stringify({ low, value: settingsOf(h).dreamAfterMinutes }));
+  check('and the reader is told about it', Array.isArray(low.notes) && low.notes.length === 1 && low.notes[0].includes('10'), JSON.stringify(low.notes));
+  const high = await ui.invoke('dream', 'save', [{ dreamAfterMinutes: 5000, dreamMaxPerNight: 5, wakeHintSeconds: 600, jitter: 0.9 }]);
+  const after = settingsOf(h);
+  check('every out-of-range key is clamped', high.ok === true
+    && after.dreamAfterMinutes === 720 && after.dreamMaxPerNight === 3
+    && after.wakeHintSeconds === 300 && after.jitter === 0.5,
+    JSON.stringify({ v: [after.dreamAfterMinutes, after.dreamMaxPerNight, after.wakeHintSeconds, after.jitter] }));
+  check('one note per clamped key', Array.isArray(high.notes) && high.notes.length === 4, JSON.stringify(high.notes));
+  const inside = await ui.invoke('dream', 'save', [{ dreamAfterMinutes: 60 }]);
+  check('a value inside the range gets no note', inside.ok === true && !inside.notes, JSON.stringify(inside));
+
+  // 面板上写的范围就是引擎用的那一份
+  const page = (await ui.invoke('dream', 'load', [])).panels.find((one) => one.id === 'dream');
+  const field = page.fields.find((one) => one.key === 'dreamAfterMinutes');
+  check('the panel shows the same bounds the engine uses', field.min === 10 && field.max === 720, JSON.stringify({ min: field.min, max: field.max }));
+  const nudgePage = (await ui.invoke('nudge', 'load', [])).panels.find((one) => one.id === 'nudge');
+  const jitterField = nudgePage.fields.find((one) => one.key === 'jitter');
+  check('so does the jitter row', jitterField.max === 0.5, String(jitterField.max));
   await h.world.stop();
 }
 

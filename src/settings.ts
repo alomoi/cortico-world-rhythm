@@ -115,6 +115,14 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   onlyWhenIdle: true,
 };
 
+/** 数值键的取值范围：面板与引擎共用这一份，避免「填了 5、实际按 10 跑」这种静默夹取。 */
+export const SETTINGS_RANGES = {
+  jitter: [0, 0.5],
+  wakeHintSeconds: [10, 300],
+  dreamAfterMinutes: [10, 720],
+  dreamMaxPerNight: [1, 3],
+} as const;
+
 const NOTE =
   '本文件是「作息」自己的设置。改完保存即可，下一拍（最多 5 秒）生效，不需要重启。'
   + '升级只补新键，不覆盖你改过的值；删掉整个文件会重新生成默认值。';

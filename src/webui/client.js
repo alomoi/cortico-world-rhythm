@@ -325,7 +325,8 @@ async function mountForm(ctx, panelId, options = {}) {
         return;
       }
       await load();
-      say(S.saved, false);
+      const notes = Array.isArray(result?.notes) ? result.notes : [];
+      say(notes.length ? `${S.saved}\n${notes.join('\n')}` : S.saved, false);
     } catch (error) {
       say(`${S.readFailed}${String(error?.message ?? error)}`, true);
     } finally {

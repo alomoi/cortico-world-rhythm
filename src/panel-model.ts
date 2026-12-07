@@ -7,7 +7,7 @@
  * 设置项的真实读写仍走 `settings.ts`（`<dataDir>/rhythm/settings.json`），面板只是它的一层皮。
  */
 import type { Language } from 'cortico/core/language.ts';
-import type { RhythmSettings } from './settings.ts';
+import { SETTINGS_RANGES, type RhythmSettings } from './settings.ts';
 import { uiText } from './ui-text.ts';
 
 /** 控件类型；够用就好，不为个别项引入新控件。 */
@@ -166,7 +166,7 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   /** 唤醒：安静多久（同时是间隔基数）、叫几次、怎么拉长。 */
   const nudge: PanelField[] = [
     num('quietMinutes', t.quietTitle, t.quietDescription, 0, 720, { unit: 'min', zeroLabel: 'off' }),
-    num('jitter', t.jitterTitle, t.jitterDescription, 0, 0.9, { step: 0.05, zeroLabel: 'flat' }),
+    num('jitter', t.jitterTitle, t.jitterDescription, SETTINGS_RANGES.jitter[0], SETTINGS_RANGES.jitter[1], { step: 0.05, zeroLabel: 'flat' }),
     num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, 0, 96, { zeroLabel: 'unlimited' }),
     bool('willingnessEnabled', t.willingnessEnabledTitle, t.willingnessEnabledDescription),
     num('willingnessMaxMinutes', t.willingnessMaxTitle, t.willingnessMaxDescription, 60, 720, { unit: 'min', child: true, dependsOn: 'willingnessEnabled' }),
@@ -185,15 +185,15 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     num('bedtimeGraceMinutes', t.bedtimeGraceTitle, t.bedtimeGraceDescription, 0, 60, { unit: 'min', child: true, dependsOn: 'sleepWindow' }),
     bool('wakeHint', t.wakeHintTitle, t.wakeHintDescription),
     num('wakeGapMinutes', t.wakeGapTitle, t.wakeGapDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'wakeHint' }),
-    num('wakeHintSeconds', t.wakeHintSecondsTitle, t.wakeHintSecondsDescription, 0, 600, { unit: 's', child: true, dependsOn: 'wakeHint' }),
+    num('wakeHintSeconds', t.wakeHintSecondsTitle, t.wakeHintSecondsDescription, SETTINGS_RANGES.wakeHintSeconds[0], SETTINGS_RANGES.wakeHintSeconds[1], { unit: 's', child: true, dependsOn: 'wakeHint' }),
   ];
 
   /** 做梦：概率、时机、上限、小本本路径。 */
   const dream: PanelField[] = [
     bool('dreamEnabled', t.dreamEnabledTitle, t.dreamEnabledDescription),
     num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'dreamEnabled', zeroLabel: 'off' }),
-    num('dreamAfterMinutes', t.dreamAfterTitle, t.dreamAfterDescription, 0, 600, { unit: 'min', child: true, dependsOn: 'dreamEnabled' }),
-    num('dreamMaxPerNight', t.dreamMaxTitle, t.dreamMaxDescription, 1, 5, { child: true, dependsOn: 'dreamEnabled' }),
+    num('dreamAfterMinutes', t.dreamAfterTitle, t.dreamAfterDescription, SETTINGS_RANGES.dreamAfterMinutes[0], SETTINGS_RANGES.dreamAfterMinutes[1], { unit: 'min', child: true, dependsOn: 'dreamEnabled' }),
+    num('dreamMaxPerNight', t.dreamMaxTitle, t.dreamMaxDescription, SETTINGS_RANGES.dreamMaxPerNight[0], SETTINGS_RANGES.dreamMaxPerNight[1], { child: true, dependsOn: 'dreamEnabled' }),
     text('dreamTypes', t.dreamTypesTitle, t.dreamTypesDescription, ''),
     text('dreamDiary', t.dreamDiaryTitle, t.dreamDiaryDescription, 'partner/dreams.md'),
   ];
