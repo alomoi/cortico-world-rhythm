@@ -27,7 +27,8 @@
 
 **不采用**「每 10 分钟掷一次」——那样累计概率会迅速逼近 1。改成入夜时把三颗骰子一次掷完：
 
-1. **做不做**：andom < dreamChance；不做就整夜不梦；
+1. **做不做**：
+andom < dreamChance；不做就整夜不梦；
 2. **什么时候**：在 [入睡 + dreamAfterMinutes, 睡眠结束 - 60 分钟] 之间随机取一个时刻；
 3. **梦的类型**：从词表随机。
 
@@ -120,7 +121,7 @@ dream?: { nightKey, at, type, text, shared: boolean }
 | 键 | 类型 | 缺省 | 说明 |
 |---|---|---|---|
 | `dreamEnabled` | boolean | **true** | 总开关，默认开（市场版） |
-| `dreamChance` | number | 0.3 | 每夜做梦的概率（0–1） |
+| `dreamChance` | number | 0.3 | 做梦的概率（0–1） |
 | `dreamAfterMinutes` | integer | 60 | 入睡多久后才可能做梦 |
 | `dreamMaxPerNight` | integer | 1 | 一夜最多几次（保留 1–3，缺省 1） |
 | `dreamDiary` | string | `workspace/partner/dreams.md` | 梦的小本本路径（相对部署目录）；留空 = 不写文件 |

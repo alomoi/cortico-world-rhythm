@@ -64,7 +64,7 @@ export interface RhythmSettings {
   awayHint: boolean;
   /** 夜里做梦总开关。 */
   awayIdleProbe: boolean;
-  /** 每夜做梦的概率（0–1）。 */
+  /** 做梦的概率（0–1）。 */
   dreamEnabled: boolean;
   /** 入睡多久后才可能做梦。 */
   dreamChance: number;

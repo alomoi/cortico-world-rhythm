@@ -3886,6 +3886,8 @@ console.log('dream types: the reader can keep its own list:');
   const payload = await ui.invoke('dream', 'load', []);
   const page = (payload.panels ?? []).find((one) => one.id === 'dream');
   const field = page?.fields?.find((one) => one.key === 'dreamTypes');
+  const chanceField = page?.fields?.find((one) => one.key === 'dreamChance');
+  check('the chance row is called a dream chance, not a per-night one', chanceField?.label === '做梦的概率', chanceField?.label ?? '');
   check('the dream page carries the field', field?.kind === 'text' && page.fields.indexOf(field) === page.fields.findIndex((one) => one.key === 'dreamMaxPerNight') + 1);
   check('its hint explains the format instead of listing words', Boolean(field?.hint?.includes('20') && field?.hint?.includes('清空则恢复默认值')), field?.hint ?? '');
 
