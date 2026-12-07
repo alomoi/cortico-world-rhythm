@@ -1,0 +1,40 @@
+# 1.2.0 全量测试：过程记录与发现
+
+测试环境：本机 Coopanion（开发测试用），插件 `cortico-world-rhythm@1.2.0`（本地 tgz）。
+纪律：每轮只改一个变量；证据取 `debug.log` / `status.json` / `state.json` / 面板 / 桌宠自己的 `workspace/log/`。
+
+## 已覆盖
+
+| 编号 | 结论 | 证据 |
+| --- | --- | --- |
+| A1-1 | 本地包装得上，`World` 启动后 `status.json` 立刻被写（version 1.2.0） | `status.json` mtime 与重启时间一致 |
+| A1-2 | `check.mjs` PASS（manifest / dry mount / describe.json） | 终端输出 |
+| A1-3 | `smoke.mjs` 627 条全绿 | 终端输出 |
+| A1-5 | 面板八个分页都能画出来，无前端报错 | 干净 `--user-data-dir` 窗口实测 |
+| A3-1 | `quietMinutes: 2` + `repeat: 2` → 约每 2 分钟一条 `rhythm.nudge`，`lastOutcome: delivered` | 14:52:28 / 14:54:34 / 14:56:39 / 15:05:34 连续四轮 |
+| A3-2 | 间隔带浮动，实际 125–126 秒（基准 120 秒，`jitter: 0.2`） | 同上时间差 |
+| A3-5（部分） | 意愿关闭时 `factor` 恒为 1 | `唤醒 {"round":N,"factor":1}` |
+| A3-12（部分） | 「手动唤醒」按钮会先弹确认框，未确认不发 | 点击后日志无新增轮次 |
+| A8-5 | **未登记渠道不点名、不引原文**：微信消息在 `引用` 里 `named:false, quoted:false` | `引用 {... "named":false ...}` |
+| A5（反向） | 没有真人说话时不会误判「被吵醒」 | `wokeCount` 始终 0 |
+
+## 发现
+
+### F1 启动时若「上一夜没收尾」且当前不在窗口内，夜晚状态会一直挂着
+
+- 现象：`state.json` / `status.json` 里 `sleep.nightKey` 还是 `2026-12-06`、`asleepAt` 是昨晚 22:27、`wakeHintSent: false`，而现在是白天、`phase: null`。
+- 原因：`start()` 只处理「重启时正好在睡眠窗口内」这一种（`Rhythm/src/world.ts:589`），不在窗口内时既不收尾也不清理，`leaveWindow()` 自然也没机会跑（它只在「窗口内→窗口外」的跳变里被调用）。
+- 影响：① 状态页/`status.json` 会显示一个「还没醒」的夜晚，读者会误以为它一直在睡；② 那一夜的「该醒了」被静默丢掉（人早就醒了，不发是对的，但应该记一笔）。
+- 建议修法：`start()` 里若 `state.sleep.nightKey` 存在且当前不在任何窗口内，**静默收尾**（清空夜晚状态、`wakeHintSent` 不补发），日志写 `作息:上一夜已过，静默收尾`。
+
+### F2 控制台消息不算「人」的动作（设计如此，但影响测试手段）
+
+- `console.message` 由 console World 以 `origin: 'internal'` 写入（`resources/app/build/cortico/src/worlds/console/world.ts:487`），而 `isPersonActivity` 只认 `origin === 'external'`。
+- 结论：在「控制台对话」里打字**永远不会**被作息当成有人说话（不会清零意愿、不算吵醒、不进引用）。这是对的——控制台是操作员通道，不是主人。
+- 影响：本鱼不能用控制台扮演「人」，必须借桌宠气泡（`desktop-pet.message`）或真实微信/QQ。
+
+### F3 桌宠气泡从本鱼这边够不到
+
+- 桌宠窗口是全屏透明覆盖层（`GetWindowRect` = `0,0 1918x923`，`WS_EX_LAYERED`），气泡输入框在 `127.0.0.1:7797/pet` 那个页面里。
+- 用浏览器另开一个 `7797/pet` 只会变成 watcher（`server.ts:245`：桌宠窗口在线时，非窗口来源的 `role=pet` 只读），发不出消息。
+- 结论：气泡里的「人」只能由主人本人操作，或者等真微信消息。
