@@ -1213,6 +1213,49 @@ console.log('a restart inside the window does not re-send the bedtime hint:');
   await h2.world.stop();
 }
 
+console.log('a night left open is closed on the next start:');
+{
+  at('2026-11-02T21:58:00+08:00');
+  const h = harness({ sleepWindow: '22:00-23:00' });
+  await boot(h);
+  advance(3);
+  h.world.tick();
+  check('the test night is open', h.world.state.sleep.nightKey !== null, String(h.world.state.sleep.nightKey));
+  await h.world.stop();
+
+  // 把时钟拨到第二天白天，重新启动（模拟睡着后关了程序）
+  at('2026-11-03T10:00:00+08:00');
+  const h2 = harness({ sleepWindow: '22:00-23:00' }, { dir: h.dir });
+  await boot(h2);
+  check('the stale night is cleared at start', h2.world.state.sleep.nightKey === null, JSON.stringify(h2.world.state.sleep));
+  check('and its wake-up count does not leak into the new day', h2.world.state.sleep.wokeCount === 0);
+  check('no wake hint is sent for a night that already ended', h2.hints.length === 0, String(h2.hints.length));
+  await h2.world.stop();
+}
+
+console.log('the first wake-up of a night does not wait for a gap:');
+{
+  at('2026-11-02T21:58:00+08:00');
+  const h = harness({ sleepWindow: '22:00-08:00', bedtimeGraceMinutes: 0, wakeGapMinutes: 30 });
+  await boot(h);
+  advance(2);
+  h.world.tick(); // 22:00 正式入睡
+  check('asleep first', h.world.state.sleep.asleepAt !== null);
+  advance(1);
+  addEvent(h, 'desktop-pet.message'); // 22:01，刚睡着就有人说话
+  h.world.tick();
+  check('a word right after falling asleep counts as one wake-up', h.world.state.sleep.wokeCount === 1, JSON.stringify(h.world.state.sleep));
+  advance(5);
+  addEvent(h, 'desktop-pet.message');
+  h.world.tick();
+  check('a second word soon after is the same burst', h.world.state.sleep.wokeCount === 1);
+  advance(31);
+  addEvent(h, 'desktop-pet.message');
+  h.world.tick();
+  check('a word after a long silence is a new burst', h.world.state.sleep.wokeCount === 2);
+  await h.world.stop();
+}
+
 console.log('counting wake-ups:');
 {
   at('2026-11-02T21:55:00+08:00');

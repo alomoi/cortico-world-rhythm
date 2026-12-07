@@ -607,6 +607,28 @@ export class RhythmWorld implements World {
         this.persist();
       }
     }
+    // 上一夜没收尾（例如睡着了就把程序关了）：现在不在任何窗口里，就当它已经醒了，静默收尾。
+    // 不补发「该醒了」——人早就醒了；也不把那一夜的被吵醒次数带到今天。
+    if (!opening && this.state.sleep.nightKey) {
+      host.log.info('作息:上一夜已过，静默收尾', {
+        night: this.state.sleep.nightKey,
+        wokeCount: this.state.sleep.wokeCount,
+        dreams: this.state.sleep.dreams.length,
+      });
+      this.state.sleep = {
+        nightKey: null,
+        sleepHintSent: false,
+        asleepAt: null,
+        wakeHintSent: false,
+        wokeCount: 0,
+        lastWokeAt: null,
+        lastWokeBy: null,
+        lastCountedAt: null,
+        dreamPlan: null,
+        dreams: [],
+      };
+      this.persist();
+    }
     host.log.info('作息:启动', {
       quietMinutes: limits.quietMinutes,
       maxRounds: limits.maxRounds,
@@ -1643,7 +1665,9 @@ export class RhythmWorld implements World {
     // 用 previous 而不是 countedAt：连续聊天时上一条就在几分钟前，不会凑满 30 分钟又记一次。
     // 没有新动静时（同一场打扰的后续几拍）也不重复计入。
     if (!fresh) return;
-    if (countedAt > 0 && latest.at - previous < gapMs) return;
+    // 今夜的第一次被吵醒不看间隔：睡着了有人说话就是被吵醒，不管睡前安静了多久。
+    // 之后才按「距上一句话静默够不够」合并同一场打扰。
+    if (this.state.sleep.wokeCount > 0 && countedAt > 0 && latest.at - previous < gapMs) return;
 
     this.state.sleep.wokeCount += 1;
     this.state.sleep.lastWokeAt = new Date(latest.at).toISOString();
