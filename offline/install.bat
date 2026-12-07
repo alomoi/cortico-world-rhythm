@@ -1,20 +1,27 @@
-ï»¿@echo off
-chcp 65001 >nul
+@echo off
 setlocal
-title ä½œæ¯ï¼ˆRhythmï¼‰ç¦»çº¿å®‰è£…
+title ×÷Ï¢£¨Rhythm£©ÀëÏß°²×°
 
 set "APP=%LOCALAPPDATA%\Programs\Coopanion"
 if not exist "%APP%\Coopanion.exe" (
-  echo [X] æ²¡æ‰¾åˆ° Coopanionï¼š%APP%
-  echo     è¯·å…ˆå®‰è£… Coopanionï¼Œæˆ–æŠŠæœ¬è„šæœ¬æ”¾åˆ°æ­£ç¡®çš„æœºå™¨ä¸Šã€‚
+  echo [X] Ã»ÕÒµ½ Coopanion£º%APP%
+  echo     ÏÈ°Ñ Coopanion ×°ºÃ£¬ÔÙ°Ñ±¾½Å±¾·Åµ½ÕýÈ·µÄÎ»ÖÃ¡£
   pause
   exit /b 1
 )
 
 set "TGZ=%~dp0cortico-world-rhythm-1.2.0-offline.tgz"
 if not exist "%TGZ%" (
-  echo [X] æ²¡æ‰¾åˆ°å®‰è£…åŒ…ï¼š%TGZ%
-  echo     è¯·æŠŠ tgz å’Œæœ¬è„šæœ¬æ”¾åœ¨åŒä¸€ä¸ªæ–‡ä»¶å¤¹é‡Œã€‚
+  echo [X] Ã»ÕÒµ½°²×°°ü£º%TGZ%
+  echo     tgz ºÍ½Å±¾Òª·ÅÔÚÍ¬Ò»¸öÎÄ¼þ¼ÐÀï¡£
+  pause
+  exit /b 1
+)
+
+tasklist /fi "imagename eq Coopanion.exe" | find /i "Coopanion.exe" >nul
+if not errorlevel 1 (
+  echo [!] Coopanion ÕýÔÚÔËÐÐ£¬ÎÄ¼þ¿ÉÄÜ±»Õ¼ÓÃ¡£
+  echo     ÇëÏÈÍË³ö Coopanion£¨ÍÐÅÌÍ¼±êÓÒ¼ü ¡ú ÍË³ö£©£¬ÔÙÖØÐÂÔËÐÐ±¾½Å±¾¡£
   pause
   exit /b 1
 )
@@ -24,24 +31,32 @@ set "STORE=%APP%\data\pnpm\store\v11"
 set "PNPM=%APP%\resources\app\node_modules\pnpm\bin\pnpm.cjs"
 set "ELECTRON_RUN_AS_NODE=1"
 
-echo.
-echo æ­£åœ¨æŠŠã€Œä½œæ¯ã€è£…è¿› Coopanionâ€¦â€¦
-echo   åŒ…ï¼š%TGZ%
-echo   ç›®æ ‡ï¼š%EXT%
-echo.
-
-"%APP%\Coopanion.exe" "%PNPM%" add "%TGZ%" --ignore-workspace --store-dir "%STORE%" --config.minimumReleaseAge=0
-if errorlevel 1 (
-  echo.
-  echo [X] å®‰è£…å¤±è´¥ã€‚å¯ä»¥æŠŠä¸Šé¢çš„è¾“å‡ºå‘ç»™å¼€å‘è€…ã€‚
+if not exist "%PNPM%" (
+  echo [X] Ã»ÕÒµ½ Coopanion ×Ô´øµÄ pnpm£º%PNPM%
+  echo     Õâ¸ö°æ±¾µÄ Coopanion ¿ÉÄÜÌ«¾É£¬ÏÈÉý¼¶¿Í»§¶Ë¡£
   pause
   exit /b 1
 )
 
 echo.
-echo [OK] å®‰è£…å®Œæˆã€‚
-echo   1. æ‰“å¼€ Coopanion æŽ§åˆ¶å° â†’ã€Œæ¨¡å—ã€ï¼›
-echo   2. æ‰¾åˆ°ã€Œä½œæ¯ã€ï¼Œæ‰“å¼€å¼€å…³ï¼›
-echo   3. å¦‚æžœå®ƒå·²ç»åœ¨è¿è¡Œï¼Œé‡å¯ã€Œä½œæ¯ã€æ¨¡å—ï¼ˆæˆ–æ•´ä¸ªåº”ç”¨ï¼‰è®©æ–°ä»£ç ç”Ÿæ•ˆã€‚
+echo ÕýÔÚ°Ñ¡¸×÷Ï¢¡¹×°½ø Coopanion¡­
+echo   °²×°°ü£º%TGZ%
+echo   Ä¿±êÄ¿Â¼£º%EXT%
+echo.
+
+"%APP%\Coopanion.exe" "%PNPM%" add "%TGZ%" --ignore-workspace --store-dir "%STORE%" --config.minimumReleaseAge=0
+if errorlevel 1 (
+  echo.
+  echo [X] °²×°Ê§°Ü¡£°ÑÉÏÃæµÄÊä³ö·¢¸øÎÒ¿´¿´¡£
+  pause
+  exit /b 1
+)
+
+echo.
+echo [OK] ×°ºÃÁË¡£
+echo   1. ´ò¿ª Coopanion ¡ú ×ó²à¡¸World À©Õ¹¡¹
+echo   2. ÕÒµ½¡¸×÷Ï¢¡¹£¬°Ñ¿ª¹Ø´ò¿ª
+echo   3. Èç¹ûËüÖ®Ç°¾ÍÔÚÅÜ£¬ÇÐ»»Ò»ÏÂ¿ª¹Ø»òÖØÆôÒ»´ÎÓ¦ÓÃ
+echo   ÉèÖÃ»á´Ó¾É°æ±¾µÄÅäÖÃÀï×Ô¶¯°á¹ýÀ´¡£
 echo.
 pause
