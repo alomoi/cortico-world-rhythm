@@ -311,3 +311,15 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 | 迁移只一次 | 第一次启动读 `worlds.rhythm` 搬进 `settings.json`；之后再改宿主配置不生效 | 改宿主 `worlds.rhythm.quietMinutes` 为 99 → 重启 → `settings.json` 仍是你面板里的值 |
 | 对外契约 | `status.json` 的 `sleep.phase`/`asleepAt`、`dream.today` 三态、`presence.at`、`speak.trusted`、窗口内 `nextNudgeAt=null` | 用别的插件或 curl 读 `status.json`，字段名与语义按 README 表格 |
 | 作息提示可编辑 | `text.save` 校验占位符后才写 `messages.json`（缺 `{at}`/`{by}`/模板线被拒），`text.reset` 只改当前语言 | 面板里删掉 `{by}` 保存 → 弹「少了 {by}」且文件没变；再点恢复默认 → 出厂句子回来 |
+
+## 13. 1.2.0 本地全量测试结论（2026-12-07）
+
+- 静态：`check.mjs` PASS（manifest / dry mount / describe.json 一致）。
+- 自动：`smoke.mjs` **647 条全绿**。
+- 本机实测（开发测试环境，参数可以临时调小）：装机自检、唤醒节奏与浮动、睡眠三段提示与宽限期、
+  被吵醒计数与合并、做梦整条链（含小本本落地）、键鼠空闲探测、对话线索引用与未登记渠道不点名、
+  文案热改、旧配置迁移、配置写坏兜底、跨日重置 —— 全部通过。
+- 本轮修的五个问题：F1（启动时上一夜未收尾）、F4（窗口太短跳过做梦无日志）、F5（面板与引擎取值范围不一致）、
+  F6（诊断文件带自己上一句原文）、F7（今夜第一次被吵醒被 30 分钟合并吃掉）。
+- 待真机（B 部分）：锁屏探测、`pauseWhenLocked`、真微信/QQ 渠道、发送失败回执、完整一天、市场安装与认证。
+- 离线包：`dist/cortico-world-rhythm-1.2.0-offline.zip`（面向 PowerShell 5.1，可从市场版 1.1.3 直接升级）。
