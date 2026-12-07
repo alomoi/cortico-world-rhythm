@@ -1,0 +1,40 @@
+406:   function paintDisabled() {
+407:     if (!maxRoundsInput || !maxRoundsRow) return;
+408:     const off = Boolean(willingnessBox?.checked);
+409:     maxRoundsInput.disabled = off;
+410:     maxRoundsRow.classList.toggle('rhythm-row-off', off);
+411:   }
+412: 
+413:   function syncRoundsFromWillingness() {
+414:     if (!maxRoundsInput || !willingnessBox) return;
+415:     if (willingnessBox.checked) {
+416:       // 打开意愿：把此刻的次数记下来，项目本身显示 0（不限）。
+417:       const typed = Number(String(maxRoundsInput.value ?? '').trim());
+418:       if (Number.isFinite(typed) && typed > 0) roundsBackup = Math.floor(typed);
+419:       maxRoundsInput.value = '0';
+420:       return;
+421:     }
+422:     const stored = Number(payload?.settings?.maxRoundsBackup);
+423:     const remembered = roundsBackup > 0 ? roundsBackup : Number.isFinite(stored) && stored > 0 ? Math.floor(stored) : 3;
+424:     maxRoundsInput.value = String(remembered);
+425:   }
+426: 
+427:   function render() {
+428:     const panel = (payload?.panels ?? []).find((entry) => entry.id === panelId);
+429:     readers = [];
+430:     childRows = [];
+431:     zeroRows = [];
+432:     if (!appendMode) root.replaceChildren();
+433:     if (!panel) {
+434:       root.append(ui.msgline(`${S.failed}: ${panelId}`, true));
+435:       return;
+436:     }
+437:     const values = payload.settings ?? {};
+438:     const stored = Number(values.maxRoundsBackup);
+439:     if (Number.isFinite(stored) && stored > 0) roundsBackup = Math.floor(stored);
+440:     const card = ui.sheet({ title: appendMode ? S.quoteSection : panel.title, desc: appendMode ? S.quoteSectionDesc : panel.description });
+441:     const body = card.body;
+442: 
+443:     for (const field of panel.fields) {
+444:       decls.set(field.key, field);
+445:       const current = values[field.key];

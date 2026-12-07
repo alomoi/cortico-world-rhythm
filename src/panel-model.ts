@@ -70,11 +70,11 @@ const ZH: PanelText = {
   },
   dream: {
     title: '做梦',
-    description: '夜里按概率做梦，梦由它自己写进小本本。',
+    description: '睡眠中按概率做梦，梦由桌宠自己写进小本本。',
   },
   away: {
     title: '场景感知',
-    description: '唤醒时探一下电脑锁没锁、键鼠多久没动，把这个事实写进提示词。目前只有 Windows 上有效，别的系统上不会探测。',
+    description: '唤醒时探测电脑是否处在锁屏/空闲状态，将事实写进提示文（仅 Windows 平台有效）。',
   },
   channels: {
     title: '对话线索',
@@ -82,7 +82,7 @@ const ZH: PanelText = {
   },
   text: {
     title: '作息提示',
-    description: '几个固定时刻对桌宠说的话，可以直接在这里改。',
+    description: '这里是作息给到桌宠的提示文，可参照默认内容修改。尽量避免写成「死命令」，给桌宠足够的选择空间。',
   },
 };
 
@@ -101,11 +101,11 @@ const EN: PanelText = {
   },
   dream: {
     title: 'Dreams',
-    description: 'Sometimes it dreams during the night, and writes the dream into its own notebook.',
+    description: 'A chance of a dream while it sleeps, written into its own notebook.',
   },
   away: {
     title: 'Presence',
-    description: 'Check the lock screen and keyboard idle time when waking it, and put that fact into the prompt. Windows only; nothing is probed on other systems.',
+    description: 'Probe whether the computer is locked or idle when it wakes, and put that fact into the prompt (Windows only).',
   },
   channels: {
     title: 'Talk threads',
@@ -113,7 +113,7 @@ const EN: PanelText = {
   },
   text: {
     title: 'Rhythm wording',
-    description: 'The lines said to the pet at a few fixed moments. Edit them right here.',
+    description: 'The wording rhythm gives the pet. Edit it freely, but leave it room to choose instead of writing orders.',
   },
 };
 

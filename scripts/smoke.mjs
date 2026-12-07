@@ -2954,6 +2954,7 @@ console.log('panel: every page paints from real server data:');
       tagName: String(tag).toUpperCase(),
       className: '',
       style: {},
+      dataset: {},
       children: [],
       textContent: text,
       value: '',
@@ -3063,6 +3064,40 @@ console.log('panel: every page paints from real server data:');
     }
     check(`${id}: paints without a real browser`, failure === '', failure);
     check(`${id}: shows real words, not placeholders`, painted.trim().length > 20 && !painted.includes('undefined') && !painted.includes('NaN'), painted.slice(0, 60).replace(/\n/g, ' '));
+  }
+
+  {
+    // 从属项的父项可能是文本框：睡眠时段没填才应该变淡（回归：以前只认 true，导致宽限期一直是灰的）。
+    const dimsOf = async (world) => {
+      const root = makeElement('div');
+      await pages.sleep.mount({
+        pageId: 'world:rhythm', panelId: 'sleep', language: 'zh', root,
+        signal: new AbortController().signal,
+        invoke: (method, args) => world.webUi('zh').invoke('sleep', method, args ?? []),
+        interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+        ui: makeUi(),
+      });
+      let dimmed = 0;
+      const labels = [];
+      const walk = (node) => {
+        if (node.classList?.contains?.('rhythm-child-off')) { dimmed += 1; labels.push(String(node.dataset?.key ?? node.textContent ?? '')); }
+        for (const child of node.children ?? []) if (child && typeof child === 'object') walk(child);
+      };
+      walk(root);
+      return { dimmed, labels };
+    };
+
+    at('2026-11-02T09:00:00+08:00');
+    const filled = harness({ sleepHint: true, sleepWindow: '22:00-08:00' });
+    boot(filled);
+    const filledDims = await dimsOf(filled.world);
+    check('sleep: a filled window leaves the grace row alone', filledDims.dimmed === 0, JSON.stringify(filledDims));
+
+    at('2026-11-02T09:00:00+08:00');
+    const empty = harness({ sleepHint: true, sleepWindow: '' });
+    boot(empty);
+    const emptyDims = await dimsOf(empty.world);
+    check('sleep: an empty window dims the grace row', emptyDims.dimmed === 1, JSON.stringify(emptyDims));
   }
 
   {
@@ -3852,7 +3887,7 @@ console.log('dream types: the reader can keep its own list:');
   const page = (payload.panels ?? []).find((one) => one.id === 'dream');
   const field = page?.fields?.find((one) => one.key === 'dreamTypes');
   check('the dream page carries the field', field?.kind === 'text' && page.fields.indexOf(field) === page.fields.findIndex((one) => one.key === 'dreamMaxPerNight') + 1);
-  check('its hint explains the format instead of listing words', Boolean(field?.hint?.includes('20') && field?.hint?.includes('全删掉保存')), field?.hint ?? '');
+  check('its hint explains the format instead of listing words', Boolean(field?.hint?.includes('20') && field?.hint?.includes('清空则恢复默认值')), field?.hint ?? '');
 
   // 框里直接给出生效值：留空时就是出厂那几种。
   const fresh = harness({});

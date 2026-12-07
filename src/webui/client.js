@@ -82,13 +82,13 @@ const ZH = {
   stateChannelsNone: '不在渠道表里',
   stateSleepWindow: '睡眠时段',
   // 渠道页
-  quoteSection: '要不要引用',
+  quoteSection: '对话线索',
   quoteSectionDesc: '唤醒时要不要提最近聊过的事，以及什么时候把原话引进来。',
-  channelsTrust: '谁能被引用',
+  channelsTrust: '可信渠道',
   channelsTrustBody: [
-    '对话窗口里的话永远可以引用——那句话本来就在上下文里。',
-    '别的渠道默认一句都不引用：只说「XX 上有新的消息」，不带原文。',
-    '填上账号 id 才引用它的原话（按 id 不按昵称）；群聊只提渠道名，控制台不闻不问。',
+    '默认仅「桌宠对话窗口（气泡）」里的对话可被引用。想放行别的渠道，在下面的表里加一行。',
+    '填了渠道名、没填可信账号 ID：「最后一次对话在XX（渠道名）」，再加上它自己说过的那句。',
+    '填了渠道名、也填了可信账号 ID：「最后一次对话（XX渠道）」里，ta 说的那句和它自己回的那句一起引。',
   ],
   channelsHead: ['渠道别名', '完整渠道名', '可信发信人'],
   channelsAlias: '怎么称呼它，例如 微信',
@@ -104,13 +104,11 @@ const ZH = {
   // 文案页
   textTitle: '作息提示',
   textIntro: [
-    '这里是作息在几个固定时刻对桌宠说的话：该准备睡了、睡着了、该醒了、被吵醒时说什么、做梦时给它的题目，以及长时间没人理它时那几句情绪。',
-    '照着现在的口气改就行——一件事、一句话；不用写渠道名（它会自己换成「微信」「QQ」这类），想让它知道时间就写 {at}。',
+    '这里是作息给到桌宠的提示文，可参照默认内容修改。尽量避免写成「死命令」，给桌宠足够的选择空间。',
   ],
   textBody: [
-    '这个文件第一次用到时会自动生成，之后插件只在里面补缺失的键，你自己改过的句子一个字都不会动。',
-    '改完不用重启：下一次提示时就读新的一行。',
-    '想全改回出厂句子，用上面的「恢复默认文案」。',
+    '提示文保存后实时生效。',
+    '更多内容请查看配置文件，文件位置：',
   ],
   textKinds: '一共这几段',
   textReload: '把缺的键补回来',
@@ -122,7 +120,7 @@ const ZH = {
   textFieldSleep: '睡着了',
   textFieldWake: '该醒了',
   textFieldWoken: '被吵醒',
-  textFieldDream: '做梦那段',
+  textFieldDream: '做梦',
   textWillingLabel: '搭话意愿的四句（按没人回复的次数依次用；不要占位符）',
   textWillingPrefix: '第 ',
   textSave: '保存文案',
@@ -199,13 +197,13 @@ const EN = {
   stateChannelsChatWindow: 'desktop chat window',
   stateChannelsNone: 'nothing else registered',
   stateSleepWindow: 'Sleep window',
-  quoteSection: 'Whether to quote',
+  quoteSection: 'Talk threads',
   quoteSectionDesc: 'Whether a wake-up mentions what was talked about lately, and when the exact words come in.',
-  channelsTrust: 'Whose words may be quoted',
+  channelsTrust: 'Trusted channels',
   channelsTrustBody: [
-    'Anything said in the chat window is always quotable: it is already in context.',
-    'Every other channel is silent by default: "there is a new message on X", never the words.',
-    'Only a filled-in account id gets its words quoted (ids, not nicknames); group chats give the channel name alone.',
+    'Only the chat window (the bubble) is quoted by default. To allow another channel, add a row below.',
+    'Channel only, no account id: "last exchange in X", plus the line it said itself.',
+    'Channel plus account id: the line the person said in X, and the reply it gave, quoted together.',
   ],
   channelsHead: ['Label', 'Channel', 'Trusted senders'],
   channelsAlias: 'What to call it, e.g. WeChat',
@@ -220,13 +218,11 @@ const EN = {
   channelsPath: 'The table lives in',
   textTitle: 'Rhythm wording',
   textIntro: [
-    'These are the lines the rhythm says to the pet at a few fixed moments: time to get ready for bed, asleep, time to wake up, what to say when it is woken, the prompt for a dream, and the few lines about a long silence.',
-    'Write them the way the current ones are written - one thing, one sentence. No channel names: it substitutes "WeChat", "QQ" and the like itself. Write {at} where the time should appear.',
+    'The wording rhythm gives the pet. Edit it freely, but leave it room to choose instead of writing orders.',
   ],
   textBody: [
-    'The file is created on first use. Later the plugin only adds missing keys; a sentence you edited is never overwritten.',
-    'No restart needed: the next hint reads the file as it is.',
-    'To go back to the factory wording, use the reset button above.',
+    'Saved wording takes effect at once.',
+    'More lives in the config file, here:',
   ],
   textKinds: 'The sections',
   textReload: 'Add the missing keys back',
@@ -238,7 +234,7 @@ const EN = {
   textFieldSleep: 'Asleep',
   textFieldWake: 'Waking up',
   textFieldWoken: 'Woken up',
-  textFieldDream: 'The dream instruction',
+  textFieldDream: 'Dream',
   textWillingLabel: 'The four willingness lines (used in order by how many times nobody replied; no placeholders here)',
   textWillingPrefix: 'Line ',
   textSave: 'Save wording',
@@ -366,10 +362,18 @@ async function mountForm(ctx, panelId, options = {}) {
     let cursor = field;
     for (let step = 0; step < 4; step += 1) {
       if (!cursor?.dependsOn) return true;
-      if (valueOf(cursor.dependsOn) !== true) return false;
+      if (!isOn(cursor.dependsOn)) return false;
       cursor = decls.get(cursor.dependsOn);
     }
     return true;
+  }
+
+  /** dependsOn 也可能指向文本框（比如睡眠时段）：填了内容就算开着。 */
+  function isOn(key) {
+    const value = valueOf(key);
+    if (typeof value === 'string') return value.trim() !== '';
+    if (typeof value === 'number') return value !== 0;
+    return value === true;
   }
 
   /** 从属行：缩进在 CSS 里，这里只管「父项关着就变淡」。 */
@@ -449,6 +453,7 @@ async function mountForm(ctx, panelId, options = {}) {
           },
         });
         const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
+      if (wrap.dataset) wrap.dataset.key = field.key;
         wrap.style.marginBottom = '10px';
         wrap.append(box.el, hintLine(ui, field.hint));
         body.append(wrap);
@@ -478,6 +483,7 @@ async function mountForm(ctx, panelId, options = {}) {
         const mark = ui.h('span', 'rhythm-zero');
         if (field.zeroLabel) row.append(mark);
         const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
+      if (wrap.dataset) wrap.dataset.key = field.key;
         wrap.style.marginBottom = '10px';
         wrap.append(ui.field(field.label, row), hintLine(ui, field.hint));
         body.append(wrap);
@@ -503,6 +509,7 @@ async function mountForm(ctx, panelId, options = {}) {
       }
       const input = ui.input({ value: typeof current === 'string' ? current : '', placeholder: field.placeholder ?? '' });
       const wrap = ui.h('div', field.child ? 'rhythm-child' : undefined);
+      if (wrap.dataset) wrap.dataset.key = field.key;
       wrap.style.marginBottom = '10px';
       wrap.append(ui.field(field.label, input), hintLine(ui, field.hint));
       body.append(wrap);
@@ -774,7 +781,9 @@ async function mountChannels(ctx) {
     trust.body.append(pathLine);
     root.append(trust.el);
 
-    const card = ui.sheet({ title: payload.panels?.find((p) => p.id === 'channels')?.title ?? 'channels' });
+    // 表格直接跟在规则下面，不再另起一个标题（页面名已经叫对话线索）。
+    const card = ui.sheet({ title: '' });
+    card.el.firstElementChild?.remove();
     rowsHost.replaceChildren();
     const rows = payload.channels ?? [];
     for (const row of rows) appendRow(row);
@@ -895,7 +904,8 @@ async function mountText(ctx) {
   pathText.textContent = parts.length > 3 ? `\u2026\\${parts.slice(-3).join('\\')}` : path;
   pathText.title = path;
   pathRow.append(pathText, ui.copyButton(path));
-  card.body.append(notes, hintLine(ui, S.textPath), pathRow);
+  // 「文件位置：」已经写在上一行里，这里只接路径与复制。
+  card.body.append(notes, pathRow);
 
 
   function collect() {
