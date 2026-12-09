@@ -404,5 +404,37 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 旧断言一条都不许改（文案重构那种必须改的，要在提交信息里写清为什么）。新增的匹配一律写成通用规则，
 不写 `if (channel === 'qq-final')` 这种把某一家的怪癖烧进主流程的东西。
 
-**调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（626 条断言）、
+**调试验证的三条命令**：`check.mjs`（干装载）、`smoke.mjs`（657 条断言）、
 `check.mjs --write`（改了工具/事件声明后重写 `describe.json`）。
+
+## 1.2.0 发布前审计（2026-12-09）
+
+**写盘**：四处，全部落在 `<dataDir>/rhythm/` 与桌宠工作区，没有一处写系统目录、没有路径穿越。
+
+- `src/state.ts` — `state.json` / `status.json`（临时文件 + rename，失败重试 3 次后直写）；
+- `src/settings.ts:300 writeQuietly` — `settings.json`，同样是原子写，写失败只记 `problems` 不崩；
+- `src/messages.ts` — `messages.json` 首次生成与补键，**只补不改**你的内容；
+- `src/channels.ts` — `channels.json` 建种子与保存；
+- `src/diagnostics.ts` — `debug.log`（256KB 轮转）与 `diagnostics.json`；
+- 梦写进 `workspace/partner/dreams.md`，那是桌宠自己的工作区，路径可在设置里改。
+
+**子进程**：只有 `src/presence.ts:123` 一处 `execFile('powershell.exe', ['-NoProfile','-NonInteractive','-Command', script], { timeout: 2000, windowsHide: true, maxBuffer: 64KB })`。
+`script` 是模块内两个常量之一（`LOCK_SCRIPT` 查 `LogonUI`/`LockApp`；`FULL_SCRIPT` 用 `Add-Type` 内联 C# 调 `GetLastInputInfo`/`OpenInputDesktop`），
+**不接受任何外部输入、无字符串拼接**，不会注入；失败一律退回 `unknown`，绝不阻塞唤醒。
+
+**网络**：`src/` 里没有任何 `fetch` / `http` / `net` / `WebSocket` / `axios` —— 零请求。
+
+**跨模块读取**：只读部署 `config.json` 的顶层 `language`（CoreConfig 的公开字段）与自己那段旧 `worlds.rhythm`（迁移用）。
+「读桌宠 World 的 `worlds.desktop-pet.user`」已随 `userName` 设置项一起撤掉。
+
+**隐私扫描（45 个 tracked 文件）**：按绝对路径（`C:\Users` / `D:\文档` / `AppData`）、邮箱、`wxid_` / `@chatroom`、
+`ghp_` / `github_pat_` / `npm_` 令牌、11 位以上数字串各扫一遍。查出并处理：
+
+- 删掉三个误提交的临时文件：`.rg-dump.txt`（89 行测试片段）、`.rg-nudge.txt`（**含真实叫醒正文与主人在对话窗口说的话**）、
+  `.tmp-dbg.mjs` / `.tmp-dbg2.mjs`（调试脚本）。后三个原本就在 `.gitignore` 里，是更早的提交带进来的；已从索引移除并补进 `.gitignore`。
+- 两处标识符换成占位：QQ 昵称 `Commedia(29F6A2)` → `某某(1A2B3C)`（`CHANGELOG` 与 `smoke.mjs`）；
+  微信 openid `o9cq80-Y7dpJr…` → `o9cq80-EXAMPLEopenid000000000`（同上）。
+- 剩下的「主人 / 小肥鱼」字样只在几篇设计文档里当角色称呼用，不含聊天原文，保留。
+
+**历史里仍有早期误提交的私人文档**（`docs/bigfatfish.md` 等，已在 2026-11 从工作树移除并加进 `.gitignore`）：
+不改写历史，代价是要 force-push；这一步由主人决定，当前选择是保留。
