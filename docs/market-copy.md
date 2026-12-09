@@ -42,3 +42,24 @@ Seven-page settings panel (status / rhythm / rest & sleep / dreams / awareness /
 - [ ] 截图放 `screenshots/`，同时写进 `cortico.screenshots` 与简介末尾（https 直链）
 - [ ] 截图前清理页面上的示例数据（`test-bot`、临时渠道名）
 - [ ] 与下一个正式版本一起发，不单独发版
+
+## 截图规格（维护者来截，2026-12-09）
+
+放进仓库的 `screenshots/`，文件名固定成下面这样，我照着写进 `cortico.screenshots`：
+
+| 文件 | 页面 |
+|---|---|
+| `01-state.png` | 状态 |
+| `02-rhythm.png` | 基础作息 |
+| `03-sleep.png` | 休息与睡眠 |
+| `04-dream.png` | 做梦 |
+| `05-awareness.png` | 场景感知 |
+| `06-channels.png` | 对话线索 |
+| `07-prompts.png` | 作息提示 |
+
+- 宽度 **1280**（窗口窄一点就 1200），高度随内容，**只截面板本身**：从页签那行开始，不要地址栏、标题栏、任务栏；
+- **PNG**，每张尽量 < 300KB；
+- 整套同一缩放（Windows 显示缩放 100%），别混着截；
+- 别把鼠标光标、系统通知、水印截进去；
+- 界面语言中文；
+- **不要露出真实账号**：渠道表那一页留空白行，或把 id 打码；状态页的梦境已经改成「关于猫的梦」。
