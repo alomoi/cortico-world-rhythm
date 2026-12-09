@@ -38,9 +38,9 @@ Seven-page settings panel (status / rhythm / rest & sleep / dreams / awareness /
 
 ## 待办
 
-- [ ] 文案定稿后写进 `package.json` 的 `cortico.locales`
-- [ ] 截图放 `screenshots/`，同时写进 `cortico.screenshots` 与简介末尾（https 直链）
-- [ ] 截图前清理页面上的示例数据（`test-bot`、临时渠道名）
+- [x] 文案定稿后写进 `package.json` 的 `cortico.locales`（2026-12-09）
+- [x] 截图放 `screenshots/`，写进 `cortico.screenshots`（2026-12-09，7 张 865×722 JPG）
+- [x] 截图前清理页面上的示例数据（状态页梦境改成「关于猫的梦」）
 - [ ] 与下一个正式版本一起发，不单独发版
 
 ## 截图规格（维护者来截，2026-12-09）
