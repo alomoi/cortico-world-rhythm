@@ -10,7 +10,7 @@ if not exist "%APP%\Coopanion.exe" (
   exit /b 1
 )
 
-set "TGZ=%~dp0cortico-world-rhythm-1.2.0-offline.tgz"
+set "TGZ=%~dp0cortico-world-rhythm-1.2.1-offline.tgz"
 if not exist "%TGZ%" (
   echo [X] 没找到安装包：%TGZ%
   echo     tgz 和脚本要放在同一个文件夹里。

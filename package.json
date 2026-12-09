@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-rhythm",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "type": "module",
   "private": false,
   "publishConfig": {
@@ -8,7 +8,16 @@
   },
   "description": "Coopanion 的作息扩展：让桌宠有自己的生活节律——什么时候主动搭话、什么时候安静、什么时候睡觉和休息、有时还会做梦。",
   "keywords": [
-    "companion"
+    "cortico-world",
+    "cortico",
+    "coopanion",
+    "desktop-pet",
+    "companion",
+    "rhythm",
+    "sleep",
+    "dream",
+    "proactive",
+    "self-talk"
   ],
   "author": {
     "name": "大肥鱼 (BigFatFish)"

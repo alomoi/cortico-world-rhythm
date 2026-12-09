@@ -71,6 +71,8 @@ async function main() {
     [typeof meta.displayName === 'string' && meta.displayName.length > 0, 'cortico.displayName is set'],
     [typeof meta.describe === 'string', 'cortico.describe points at a file'],
     [typeof pkg.exports?.['.'] === 'string' && pkg.exports['.'] === pkg.main, `exports ${pkg.exports?.['.'] ?? '(none)'}`],
+    // 市场列表就是按这个关键字筛的（EXTENSION_KEYWORDS.world）：少了它，插件在市场上直接搜不到
+    [(pkg.keywords ?? []).includes('cortico-world'), `keywords 含 cortico-world（现在：${JSON.stringify(pkg.keywords ?? [])}）`],
   ];
   console.log('manifest:');
   for (const [condition, label] of manifestOk) {

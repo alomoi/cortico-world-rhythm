@@ -1,4 +1,8 @@
 # Changelog
+## 1.2.1
+
+- 修复：1.2.0 把 `package.json` 的 `keywords` 精简成只剩 `companion`，而市场列表是按 `cortico-world` 这个关键字筛包的，于是插件在扩展市场里直接搜不到（已装的照常工作）。现在恢复完整关键字，并把「`keywords` 必须含 `cortico-world`」加进 `check.mjs`，以后漏了本地就红。
+
 ## 1.2.0
 
 设置搬进插件自己的面板，引用规则交回给用户，并做了一轮用词与代码上的规范化。
