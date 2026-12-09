@@ -973,12 +973,39 @@ export class RhythmWorld implements World {
     return false;
   }
 
+  /** 一行说清楚这一轮为什么计/不计入愿意（info 级，不依赖诊断模式）。 */
+  private settleSummary(attempt: { at: number; spoke: boolean; replied: boolean; calls: string[] }, answered: boolean): void {
+    const spoke = attempt.spoke || this.spokeSince(attempt.at);
+    let reason = 'unanswered';
+    if (answered) reason = 'answered';
+    else if (!spoke) reason = 'silent';
+    else if (attempt.replied) reason = 'reply';
+    else {
+      const limits = this.limits();
+      if (limits.verifySpeakReceipts && attempt.calls.length) {
+        const receipts = this.receiptStatusFor(attempt.calls);
+        if (!receipts.delivered && receipts.failed) reason = 'send-failed';
+      }
+      if (reason === 'unanswered' && this.sendFailedSince(attempt.at)) reason = 'send-failed';
+    }
+    this.host?.log.info('作息:这一轮结算', {
+      spoke,
+      replied: attempt.replied,
+      calls: attempt.calls.length,
+      answered,
+      reason,
+      unanswered: this.state.unanswered,
+    });
+  }
+
   private settleAttempt(): void {
     const attempt = this.attempt;
     this.attempt = null;
     if (!attempt) return;
     this.diag('结算开始', { spoke: attempt.spoke, replied: attempt.replied, calls: attempt.calls.length, unanswered: this.state.unanswered });
     const answered = this.latestPersonActivity().at > attempt.at;
+    // 每轮留一行 info 级的结算：没开诊断模式时也能从控制台日志看出“为什么没计”。
+    this.settleSummary(attempt, answered);
     if (answered) {
       this.host?.log.debug('作息:有人回应了，不再计数');
       return;

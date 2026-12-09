@@ -1833,6 +1833,23 @@ const settlePresence = async (h) => {
   await new Promise((resolve) => setTimeout(resolve, 20));
 };
 
+console.log('settle: one info line says why a round was not counted:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 15 });
+  const lines = [];
+  h.host.log.info = (msg, data) => { if (String(msg).includes('这一轮结算')) lines.push({ msg, data }); };
+  await boot(h);
+  h.world.attempt = { at: clock, spoke: false, replied: false, calls: [] };
+  h.world.settleAttempt();
+  check('a silent round says so', lines.at(-1)?.data?.reason === 'silent', JSON.stringify(lines.at(-1)));
+  check('and the count stays put', h.world.state.unanswered === 0);
+  h.world.attempt = { at: clock, spoke: true, replied: false, calls: [] };
+  h.world.settleAttempt();
+  check('a round it spoke in counts as unanswered', lines.at(-1)?.data?.reason === 'unanswered' && h.world.state.unanswered === 1, JSON.stringify(lines.at(-1)));
+  await h.world.stop();
+}
+
 console.log('manual nudge: it probes again instead of trusting the cache:');
 {
   at('2026-11-02T09:00:00+08:00');
