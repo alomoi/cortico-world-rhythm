@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
   exit 1
 }
 
-$tgz = Join-Path $here 'cortico-world-rhythm-1.2.1-offline.tgz'
+$tgz = Join-Path $here 'cortico-world-rhythm-1.2.2-offline.tgz'
 if (-not (Test-Path -LiteralPath $tgz)) {
   Write-Host "[X] 没找到安装包：$tgz" -ForegroundColor Red
   Write-Host '    tgz 和脚本要放在同一个文件夹里。'

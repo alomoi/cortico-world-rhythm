@@ -5,7 +5,7 @@
 ## 包里有什么
 
 ```
-cortico-world-rhythm-1.2.1-offline.tgz   插件本体
+cortico-world-rhythm-1.2.2-offline.tgz   插件本体
 install.bat                              Windows 双击安装
 install.ps1                              PowerShell 安装（备用）
 README.md                                本文件
