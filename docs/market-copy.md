@@ -14,9 +14,8 @@
 - **会做梦**：睡眠中按概率做梦，梦由桌宠自己写进小本本，醒来再决定跟不跟你说。
 - **不是话痨**：主动搭话没人接，下次间隔就变稀；你一开口立刻恢复，睡一觉回落一半。
 - **会看场合**：唤醒前查一眼锁屏与键鼠空闲，把「ta 不在电脑前」写进提示，而不是对着黑屏自言自语。
-- **会听别的插件说话**：微信、QQ 这类聊天插件推来消息时，它知道「你回来了」——只看时间与发件人，不看聊天内容。
+- **能感知其他插件**：微信、QQ 这类聊天插件推来消息时，它知道「你回来了」——只看时间与发件人，不看聊天内容。
 - **引用有门槛**：默认只信桌宠对话窗口；微信、QQ 这类渠道要在「对话线索」页登记，填了对方账号 id 才引用原话。
-- **能被排障**：出问题时打开诊断，会留下只含决策、不含聊天正文的日志。
 
 七页设置面板（状态 / 基础作息 / 休息与睡眠 / 做梦 / 场景感知 / 对话线索 / 作息提示），保存后即时生效。不联网，只写自己的数据目录。
 ```
@@ -31,9 +30,8 @@ Give your desktop pet a daily rhythm: it reaches out when things go quiet, sleep
 - **Dreams**: rolled by chance during sleep, written down by the pet in its own notebook, remembered or not when it wakes.
 - **Not clingy**: when outreach goes unanswered the next attempt comes later; the moment you speak it recovers, and a night's sleep halves it.
 - **Reads the room**: before waking the pet it checks the lock screen and idle time, so it knows you are away instead of talking to a dark screen.
-- **Listens to the other extensions**: when a chat plugin (WeChat, QQ, …) pushes a message it learns that you are back — timing and sender only, never the text.
+- **Notices the other extensions**: when a chat plugin (WeChat, QQ, …) pushes a message it learns that you are back — timing and sender only, never the text.
 - **Quotes are opt-in**: only the pet's own conversation window is trusted by default; other channels must be listed on the "conversation clues" page, and their sender id filled in, before their words are quoted.
-- **Debuggable**: turn on diagnostics and you get decision-only logs without any chat text.
 
 Seven-page settings panel (status / rhythm / rest & sleep / dreams / awareness / conversation clues / prompts), applied instantly. No network calls; it writes only to its own data directory.
 ```
