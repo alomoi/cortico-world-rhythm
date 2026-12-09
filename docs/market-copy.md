@@ -23,7 +23,7 @@
 ## English
 
 ```markdown
-Give your desktop pet a daily rhythm: it comes over after a quiet stretch, sleeps and dreams at night, and gets a little grumpy when woken up. The plugin only supplies timing and facts — what to say is up to the pet.
+Give your desktop pet a daily rhythm: it reaches out when things go quiet, sleeps and dreams at night, and gets grumpy when woken up.
 
 - **Reaches out by itself**: after a quiet stretch it wakes the pet gently and tells it how long things have been quiet and whether the last attempt got an answer — what to say, what to do, and whether to speak at all are the pet's own call.
 - **Rests and sleeps**: bedtime notice → getting ready (say goodnight, wrap up whatever it is doing) → asleep → waking up. The cycle drifts a little, so it is not the same minute every day like an alarm clock.
