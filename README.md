@@ -122,6 +122,10 @@
 不能联网的机器：下载 Releases 里的 `*-offline.zip`，解压后双击 `install.bat` 即可（脚本会先请你退出 Coopanion，
 装进 `data\extensions` 后核对版本并打印结果）。包里已含插件本体与安装脚本，不需要 npm 或额外依赖。
 详见 [offline/README.md](offline/README.md)。
+
+装过离线包、后来想改由市场更新（提示「本机链接不能切换 npm 版本」）的，看
+[docs/upgrade-from-offline.md](docs/upgrade-from-offline.md)。
+
 ## License
 
 MIT

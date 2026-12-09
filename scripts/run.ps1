@@ -8,8 +8,12 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 check.mjs
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 check.mjs --write
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 smoke.mjs
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 smoke.mjs -Clean
+# -Clean removes .scratch/ afterwards, but only when the run passed: a failed run
+# keeps the sandbox so the broken case can be inspected.
 param(
   [Parameter(Mandatory = $true)][string]$Script,
+  [switch]$Clean,
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest
 )
 
@@ -50,4 +54,14 @@ Remove-Item -LiteralPath $outFile, $errFile -Force
 
 if ($out) { $out | Write-Output }
 if ($err) { $err | ForEach-Object { [Console]::Error.WriteLine($_) } }
+
+if ($Clean -and $process.ExitCode -eq 0) {
+  $scratch = Join-Path $projectRoot '.scratch'
+  if (Test-Path -LiteralPath $scratch) {
+    # Smoke writes one directory per case; they are regenerated on the next run.
+    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $scratch)) { Write-Output 'cleaned .scratch/' }
+  }
+}
+
 exit $process.ExitCode

@@ -46,6 +46,7 @@ $env:ELECTRON_RUN_AS_NODE = '1'
 | `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 check.mjs` | 干装载：manifest、`defaults()`/`create()`/`tools()`/`envPromptVars()`/`webUi()`、配置组路径、`describe.json` 一致性 | 每次改完代码 |
 | `... -File scripts/run.ps1 check.mjs --write` | 按定义重写 `describe.json` | 改了工具/事件声明之后 |
 | `... -File scripts/run.ps1 smoke.mjs` | 行为冒烟：假宿主 + 假时钟，验证安静计时、重复叫醒、次数上限、重置、作废等分支 | 改了 `world.ts` 逻辑之后 |
+| `... -File scripts/run.ps1 smoke.mjs -Clean` | 同上，通过后顺手删掉 `.scratch/`（跑挂了会留着现场） | 沙箱占地大了就带上 |
 
 `npm run check` / `npm run describe` / `npm run smoke` 是上面三条的快捷方式（同样走 `scripts/run.ps1`）。
 
