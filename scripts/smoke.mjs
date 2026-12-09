@@ -1664,13 +1664,13 @@ console.log('quote sanitising:');
   check('a pure marker quote is dropped', ctxmod.sanitizeQuote('【笑】<wink>') === '');
   check(
     'a qq envelope prefix is stripped too',
-    ctxmod.sanitizeQuote('#7 [私聊 14:17] Commedia(29F6A2): 那半个西瓜还在，吃了它？') === 'Commedia(29F6A2): 那半个西瓜还在，吃了它？',
-    ctxmod.sanitizeQuote('#7 [私聊 14:17] Commedia(29F6A2): 那半个西瓜还在，吃了它？'),
+    ctxmod.sanitizeQuote('#7 [私聊 14:17] 某某(1A2B3C): 那半个西瓜还在，吃了它？') === '某某(1A2B3C): 那半个西瓜还在，吃了它？',
+    ctxmod.sanitizeQuote('#7 [私聊 14:17] 某某(1A2B3C): 那半个西瓜还在，吃了它？'),
   );
   check(
     'the envelope prefix is stripped',
-    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了') === 'o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了',
-    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-Y7dpJr745S83HF0HD6lOI: 两个柠檬被开发鱼偷吃了'),
+    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-EXAMPLEopenid000000000: 两个柠檬被开发鱼偷吃了') === 'o9cq80-EXAMPLEopenid000000000: 两个柠檬被开发鱼偷吃了',
+    ctxmod.sanitizeQuote('[微信 13:44:13] o9cq80-EXAMPLEopenid000000000: 两个柠檬被开发鱼偷吃了'),
   );
   const long = '一'.repeat(80);
   const cut = ctxmod.sanitizeQuote(long);

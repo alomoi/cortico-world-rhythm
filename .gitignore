@@ -8,3 +8,5 @@ dist/
 docs/coo-capabilities.md
 .tmp-*
 .scratch-look.txt
+.rg-dump.txt
+.rg-nudge.txt
