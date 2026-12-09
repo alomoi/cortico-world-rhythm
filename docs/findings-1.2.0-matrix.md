@@ -100,3 +100,23 @@
 
 - **运行中改 `state.json` 会被覆盖**：`stop()` 里 `persist()` 把内存里的状态写回去，注入的值活不过一次重启。要注入状态只能先停掉 World（或用 smoke 的假宿主）。
 - 触发「有人说话」只有两条路：Coopanion 主窗口「对话」页（= `desktop-pet.message`）或真实微信/QQ。控制台通道（console）是 `internal`，**永远不算人**。
+
+## 真机反馈（2026-12-09）
+
+### F8（已修）手动唤醒不探测锁屏，用的是 60 秒缓存
+
+- 现象：宿主机锁屏后用 frp 点「手动唤醒」，提示文里没有「屏幕锁着」。
+- 原因：`panelInvoke('nudge.now')` 直接把 `this.presenceCache?.presence` 传给 `nudge()`——最多 60 秒前的值，没缓存时干脆是 `undefined`。
+- 修法：`currentPresence(fresh = true)` 强制探一次；手动唤醒改走它。顺带提醒：`awayIdleProbe`（Add-Type 全量探针）在锁屏机器上首次编译常超 2 秒超时，会退回 unknown——只想要锁屏结论时别开它。
+
+### F9（已修）睡眠时段的「起止浮动」只浮动了一半
+
+- 现象：22:00 整点就显示「准备睡觉（入睡宽限期）」并进入睡眠阶段，而提示要等浮动结束才发。
+- 原因：`currentWindow()` 用 `window.start` 原值判定进入，只把「终点」加了 `sleepShift(...,'wake')`；起点浮动只作用于提示与正式入睡。
+- 修法：新增 `sleepWindowBounds()`——起点、终点都按夜间固定水印往后挪（至少留 10 分钟，否则不浮动）；`currentWindow()`、`enterWindow()`、`status.sleep.window/endsAt`、小灯的「到几点」全部改用它。
+
+### 观察（待定）四次唤醒「未被回复」但意愿没涨
+
+- 结算规则（`settleAttempt()`）：只有**这一轮它真的对外说了话**（`spoke` / `spokeSince`）、且不是回话、且回执没全失败、且没人回应，才 `unanswered += 1`。
+- 若它每次只 `end_turn`（日志 `结算开始 {"spoke":false,...}`），意愿保持 1，四级情绪自然不会出现——设计如此，但副作用是：**只要它不开口，意愿永远不增长，全靠 `dailyCap` 兜底**。
+- 需要真机 `debug.log` 里那四轮的 `结算开始` 一行来确认 `spoke` 到底是 false 还是 true。

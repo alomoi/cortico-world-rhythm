@@ -1062,6 +1062,24 @@ console.log('sleep messages:');
   await h.world.stop();
 }
 
+console.log('sleep drift: the window start itself is late, not only the hint:');
+{
+  at('2026-11-02T21:59:00+08:00');
+  const h = harness({ sleepWindow: '22:00-23:00', sleepJitterMinutes: 15, bedtimeGraceMinutes: 20 });
+  h.world.sleepShift = () => 15 * 60_000; // 固定成 15 分钟，方便断言
+  await boot(h);
+  advance(2); // 22:01
+  h.world.tick();
+  check('at 22:01 the night has not started', h.world.lastWindow === null, String(h.world.lastWindow));
+  check('and nothing is said yet', h.hints.length === 0, String(h.hints.length));
+  advance(15); // 22:16
+  h.world.tick();
+  check('at 22:16 (22:00 + 15) the window is open', h.world.lastWindow === 'sleep', String(h.world.lastWindow));
+  check('and the bedtime hint goes out then', h.hints.filter((one) => one.spec.meta.kind === 'bedtime').length === 1,
+    JSON.stringify(h.hints.map((one) => one.spec.meta.kind)));
+  await h.world.stop();
+}
+
 console.log('sleep drift: the night starts and ends a little late:');
 {
   at('2026-11-02T21:59:00+08:00');
@@ -1814,6 +1832,26 @@ const settlePresence = async (h) => {
   // 提示词是先探测再发，异步落到 pushDeferred；让 then 跑完再断言
   await new Promise((resolve) => setTimeout(resolve, 20));
 };
+
+console.log('manual nudge: it probes again instead of trusting the cache:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ awayDetection: true });
+  let locked = false;
+  let probes = 0;
+  h.world.opts.detectPresence = async () => { probes += 1; return { locked, idleSeconds: 0, at: clock }; };
+  await boot(h);
+  await h.world.currentPresence();
+  check('the first probe says the screen is unlocked', h.world.presenceCache?.presence.locked === false);
+  const before = probes;
+  locked = true;
+  await h.world.webUi('zh').invoke('nudge', 'nudge.now');
+  await settlePresence(h);
+  check('clicking the button probes again', probes > before, String(probes));
+  const text = String(h.pushes.at(-1)?.spec.render() ?? '');
+  check('the manual nudge tells the pet the screen is locked', text.includes('屏幕锁着'), text);
+  await h.world.stop();
+}
 
 console.log('presence: locked shows in the prompt:');
 {

@@ -452,11 +452,13 @@ export class RhythmWorld implements World {
         // 手动试一次：走和定时唤醒同一条路；影子模式下照样只写日志不投递。
         const now = Date.now();
         const latest = this.latestPersonActivity();
+        // 手动唤醒要当场探一次：缓存最多 60 秒，而锁屏状态恰恰是“刚刚变了”的东西。
+        const presence = await this.currentPresence(true);
         if (this.limits().dryRun) {
-          this.shadowNudge(now, latest, this.presenceCache?.presence);
+          this.shadowNudge(now, latest, presence);
           return { ok: true, shadow: true };
         }
-        this.nudge(now, latest, this.presenceCache?.presence);
+        this.nudge(now, latest, presence);
         return { ok: true, round: this.rounds };
       }
       default:
@@ -1126,14 +1128,31 @@ export class RhythmWorld implements World {
     const minute = minutesOfDay(nowMs, this.opts.timezone);
     // 睡眠时段按「这一刻往前推到的那个起点」算，末端再加上「该醒了」的浮动。
     for (const sleep of this.sleepWindows) {
-      const startAt = this.windowStartAt(sleep, nowMs);
-      const span = (((sleep.end - sleep.start) + 1440) % 1440) * 60_000;
-      const endAt = startAt + span + this.sleepShift(sleep, nowMs, 'wake');
-      if (nowMs >= startAt && nowMs < endAt) return { kind: 'sleep', window: sleep };
+      const bounds = this.sleepWindowBounds(sleep, nowMs);
+      if (nowMs >= bounds.startAt && nowMs < bounds.endAt) return { kind: 'sleep', window: sleep };
     }
     const rest = matchWindow(minute, this.restWindows);
     if (rest) return { kind: 'rest', window: rest };
     return null;
+  }
+
+  /**
+   * 一夜的真实起止：起点、终点都按「睡眠时段起止浮动」往后挪（只往后）。
+   * 浮动不能把这一夜挤没：至少要留 10 分钟，否则就不浮动。
+   */
+  /** 「HH:MM-HH:MM」，按浮动后的真实起止。 */
+  private sleepWindowLabel(window: ClockWindow, nowMs: number): string {
+    const bounds = this.sleepWindowBounds(window, nowMs);
+    return `${formatClock(minutesOfDay(bounds.startAt, this.opts.timezone))}-${formatClock(minutesOfDay(bounds.endAt, this.opts.timezone))}`;
+  }
+
+  private sleepWindowBounds(window: ClockWindow, nowMs: number): { startAt: number; endAt: number; bedtimeAt: number } {
+    const rawStart = this.windowStartAt(window, nowMs);
+    const span = (((window.end - window.start) + 1440) % 1440) * 60_000;
+    const rawEnd = rawStart + span;
+    const shift = this.sleepShift(window, nowMs, 'bedtime');
+    const bedtimeAt = shift > 0 && rawStart + shift + 10 * 60_000 < rawEnd ? rawStart + shift : rawStart;
+    return { startAt: bedtimeAt, endAt: rawEnd + this.sleepShift(window, nowMs, 'wake'), bedtimeAt };
   }
 
   /** 这一夜的身份：睡眠时段开始那天的本地日期。 */
@@ -1199,7 +1218,12 @@ export class RhythmWorld implements World {
       dailyCap: limits.dailyCap,
       capReached,
       windowKind: windowNow?.kind ?? null,
-      windowEndsAt: windowNow ? formatClock(windowNow.window.end) : null,
+      // 小灯也要说浮动后的真实结束时刻。
+      windowEndsAt: windowNow
+        ? formatClock(minutesOfDay(windowNow.kind === 'sleep'
+          ? this.sleepWindowBounds(windowNow.window, now).endAt
+          : this.windowStartAt(windowNow.window, now) + (((windowNow.window.end - windowNow.window.start) + 1440) % 1440) * 60_000, this.opts.timezone))
+        : null,
       shadow: limits.dryRun,
     };
   }
@@ -1405,9 +1429,7 @@ export class RhythmWorld implements World {
       return;
     }
     const key = this.nightKeyOf(windowNow.window, now);
-    if (this.bedtimeAt <= 0) {
-      this.bedtimeAt = this.windowStartAt(windowNow.window, now) + this.sleepShift(windowNow.window, now, 'bedtime');
-    }
+    if (this.bedtimeAt <= 0) this.bedtimeAt = this.sleepWindowBounds(windowNow.window, now).bedtimeAt;
     const limits = this.limits();
     const grace = this.graceMinutes(windowNow.window, limits);
     if (this.state.sleep.nightKey !== key) {
@@ -1424,7 +1446,7 @@ export class RhythmWorld implements World {
         dreams: [],
       };
       // 宽限期为 0（或窗口太短）就不分两段：直接说「睡着了」并当场开始这一夜。
-      this.bedtimeAt = this.windowStartAt(windowNow.window, now) + this.sleepShift(windowNow.window, now, 'bedtime');
+      this.bedtimeAt = this.sleepWindowBounds(windowNow.window, now).bedtimeAt;
       this.graceDeadline = this.graceDeadlineFor(windowNow.window, now, grace);
       this.persist();
       // 提示不在这里发：有浮动时这一刻还没到「该准备睡觉了」，交给 maybeSendBedtime。
@@ -1951,9 +1973,9 @@ export class RhythmWorld implements World {
     return typeof process !== 'undefined' && process.platform === 'win32';
   }
 
-  private async currentPresence(): Promise<Presence> {
+  private async currentPresence(fresh = false): Promise<Presence> {
     const cached = this.presenceCache;
-    if (cached && Date.now() - cached.at < 60_000) return cached.presence;
+    if (!fresh && cached && Date.now() - cached.at < 60_000) return cached.presence;
     if (!this.presencePending) {
       if (!this.presenceSupported()) {
         // 这台机器没有探测实现：不开子进程，也不留下「探测失败」的假记录
@@ -2465,8 +2487,9 @@ export class RhythmWorld implements World {
         active: sleeping,
         phase: sleeping ? (this.state.sleep.asleepAt ? 'asleep' : 'bedtime') : null,
         asleepAt: this.state.sleep.asleepAt,
-        window: sleeping && windowNow ? `${formatClock(windowNow.window.start)}-${formatClock(windowNow.window.end)}` : null,
-        endsAt: sleeping && windowNow ? formatClock(windowNow.window.end) : null,
+        // 浮动之后的真实起止，不是配置里那个整点。
+        window: sleeping && windowNow ? this.sleepWindowLabel(windowNow.window, now) : null,
+        endsAt: sleeping && windowNow ? formatClock(minutesOfDay(this.sleepWindowBounds(windowNow.window, now).endAt, this.opts.timezone)) : null,
         wokeCount: this.state.sleep.wokeCount,
         lastWokeAt: this.state.sleep.lastWokeAt,
         lastWokeBy: this.state.sleep.lastWokeBy,
