@@ -17,7 +17,7 @@
 - **能感知其他插件**：微信、QQ 这类聊天插件推来消息时，它知道「你回来了」——只看时间与发件人，不看聊天内容。
 - **引用有门槛**：默认只信桌宠对话窗口；微信、QQ 这类渠道要在「对话线索」页登记，填了对方账号 id 才引用原话。
 
-七页设置面板（状态 / 基础作息 / 休息与睡眠 / 做梦 / 场景感知 / 对话线索 / 作息提示），保存后即时生效。不联网，只写自己的数据目录。
+八页设置面板（状态 / 基础作息 / 休息与睡眠 / 做梦 / 念头 / 场景感知 / 对话线索 / 作息提示），保存后即时生效。不联网，只写自己的数据目录。
 ```
 
 ## English
@@ -33,7 +33,7 @@ Give your desktop pet a daily rhythm: it reaches out when things go quiet, sleep
 - **Notices the other extensions**: when a chat plugin (WeChat, QQ, …) pushes a message it learns that you are back — timing and sender only, never the text.
 - **Quotes are opt-in**: only the pet's own conversation window is trusted by default; other channels must be listed on the "conversation clues" page, and their sender id filled in, before their words are quoted.
 
-Seven-page settings panel (status / rhythm / rest & sleep / dreams / awareness / conversation clues / prompts), applied instantly. No network calls; it writes only to its own data directory.
+Eight-page settings panel (status / rhythm / rest & sleep / dreams / thoughts / awareness / conversation clues / prompts), applied instantly. No network calls; it writes only to its own data directory.
 ```
 
 ## 待办

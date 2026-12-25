@@ -272,6 +272,8 @@ Say goodnight in your usual way if you want to talk, do something with your tool
 
 - [x] 本设计实现 + 测试（2026-12-25；`check.mjs` PASS、`smoke.mjs` 744 条全绿）
 - [x] P8：`verifySpeakReceipts` 默认改 `false`（见 `docs/p8-receipt-policy.md`）
-- [ ] 市场文案「七页设置面板」→「八页设置面板（… / 念头 / …）」，补念头页截图；`package.json` 两处描述同步
-- [ ] `CHANGELOG.md`、README 配置表、`docs/handoff.md`、`docs/testing-plan.md`（README / handbook 本轮已改）
-- [ ] 装进 Coopanion 真机验证 + 发版（npm + GitHub Release + `[sync]`）
+- [x] 市场文案「七页设置面板」→「八页设置面板（… / 念头 / …）」，`package.json` 两处描述同步（截图待补）
+- [x] `CHANGELOG.md`、README 配置表、`docs/handoff.md`、`docs/testing-plan.md`
+- [ ] 补念头页截图
+- [x] 装进 Coopanion（2026-12-25 15:37，1.3.0，启动验证通过）
+- [ ] 真机行为验证 + 发版（npm + GitHub Release + `[sync]`）

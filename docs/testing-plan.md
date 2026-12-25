@@ -352,3 +352,10 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 3. 打开「搭话时顺带提醒记日志」，检查真实唤醒正文首行末尾是默认句；关掉后恢复原样。
 4. 旧 `messages.json`（1.2.2 的那份，未改过 bedtime）升级后 `bedtime` 变成带「值得记的事」的新句，`record` 键自动补上。
 5. 回执默认关后确认日志里不再有回执核对记录、「搭话没人理」计数回到「只看有没有人说话」。
+
+**2026-12-25 15:37 装包记录**
+
+- 打包：`pnpm pack` → `cortico-world-rhythm-1.3.0.tgz`（443660 字节）；装进 `<Coopanion>/data/extensions`（`pnpm add file:...`，旧 1.2.2 → 1.3.0，exit 0）。
+- 备份：`D:/backup/coopanion-rhythm-20261225-1535/`（`config.json`、`data/rhythm/*`、`extensions/package.json`）。
+- 启动后核对：`core.log` 15:37:58 `World 已启动: rhythm`；`status.json` version `1.3.0` 且带 `thoughts: {enabled:false,last:null,lastAt:null,outcome:null}`；`messages.json` 自动升级：`zh.bedtime` 含「值得记的事还没记」、`zh.record` = 「眼前有要记的就顺手记两句。」；`settings.json` 出现 `thoughtsEnabled:false`、`recordHint:false` 等新键；主人的原设置未动（quiet 45 / dailyCap 2 / sleep 22:00-08:00 / willingness true / debug true）。
+- 真机行为测试待做（念头抽中/轮空、谷时、record 提醒、面板新页签）。
