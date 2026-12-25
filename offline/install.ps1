@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
   exit 1
 }
 
-$tgz = Join-Path $here 'cortico-world-rhythm-1.2.2-offline.tgz'
+$tgz = Join-Path $here 'cortico-world-rhythm-1.3.0-offline.tgz'
 if (-not (Test-Path -LiteralPath $tgz)) {
   Write-Host "[X] 没找到安装包：$tgz" -ForegroundColor Red
   Write-Host '    tgz 和脚本要放在同一个文件夹里。'
@@ -82,7 +82,7 @@ try {
 } catch { }
 Write-Host ''
 Write-Host "  已安装版本：$version"
-if ($version -ne '1.2.0') {
+if ($version -ne '1.3.0') {
   Write-Host "[X] 版本不对，还是 $version。请把上面的输出发给我看看。" -ForegroundColor Red
   Read-Pause
   exit 1

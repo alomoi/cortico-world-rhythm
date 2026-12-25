@@ -377,3 +377,9 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 测完恢复：停掉 Coopanion → 把备份的 `settings.json / thoughts.json / state.json` 写回（`nudgesToday 0`、清单空、念头/record 关、quiet 45、cap 2、jitter 0.2、willingness 开）→ 重新启动（`core.log` 16:01:54 `作息:启动`）；核对 `status.json` version 1.3.0、今日 0 次、`plan.nextNudgeAt 16:46:54`。面板实测：`/api/webui/manifest` 里 `world:rhythm` 有 8 个面板（状态 / 基础作息 / 休息与睡眠 / 做梦 / 念头 / 场景感知 / 对话线索 / 作息提示），控制台 `#/provider/world%3Arhythm/thoughts` 真实渲染出「念头」页（启用念头、概率、时段、DeepSeek 谷时、节假日日期、清单框，灰显联动）；`POST .../panels/thoughts/load` 返回 8 页数据。用桌面截屏通道（`mcp__windows__Screenshot`）拍 Edge 页面，未被提示遮挡。
 
 **没覆盖到的真机项**：`thoughtChance` 掷不中（skipped，概率项，本地 smoke 覆盖；真机把概率设 1 没掷空）、面板 UI 实际点「保存念头清单」写盘（本地假 DOM 覆盖）、`messages.json` 里 record 文案修改后真机生效（本地覆盖）。
+
+**2026-12-25 16:50 1.3.0 离线包验证**
+
+- 打包：`dist/cortico-world-rhythm-1.3.0-offline.zip`（449127 字节），解压含 tgz + install.bat + install.ps1 + README.md；tgz 与根目录 `cortico-world-rhythm-1.3.0.tgz` 哈希一致。
+- 实测 `install.bat`：zip 解压目录跑到 `[OK] 装好了` / `已安装版本：1.3.0`；`data/extensions/package.json` spec 变成离线 tgz 路径；再从 `dist/offline-1.3.0` 跑一遍让 spec 指回正式目录，启动后 `作息:启动`、status version 1.3.0、今日 0 次、nextNudgeAt 17:35:59。
+- 修复：1.2.2 离线脚本的版本校验残留 `1.2.0`（会报「版本不对」）；1.3.0 两处已同步。

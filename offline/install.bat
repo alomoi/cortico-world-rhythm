@@ -10,7 +10,7 @@ if not exist "%APP%\Coopanion.exe" (
   exit /b 1
 )
 
-set "TGZ=%~dp0cortico-world-rhythm-1.2.2-offline.tgz"
+set "TGZ=%~dp0cortico-world-rhythm-1.3.0-offline.tgz"
 if not exist "%TGZ%" (
   echo [X] 没找到安装包：%TGZ%
   echo     tgz 和脚本要放在同一个文件夹里。
@@ -65,7 +65,7 @@ rem 装完核对一次版本：装错了宁可当场报错，也不要让人以为成功。
 for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "try { (Get-Content -LiteralPath '%TARGET%' -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch { 'unknown' }"`) do set "VER=%%v"
 echo.
 echo   已安装版本：%VER%
-if not "%VER%"=="1.2.0" (
+if not "%VER%"=="1.3.0" (
   echo [X] 版本不对，还是 %VER%。请把上面的输出发给我看看。
   pause
   exit /b 1

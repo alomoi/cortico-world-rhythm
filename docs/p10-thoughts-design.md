@@ -274,6 +274,6 @@ Say goodnight in your usual way if you want to talk, do something with your tool
 - [x] P8：`verifySpeakReceipts` 默认改 `false`（见 `docs/p8-receipt-policy.md`）
 - [x] 市场文案「七页设置面板」→「八页设置面板（… / 念头 / …）」，`package.json` 两处描述同步（截图待补）
 - [x] `CHANGELOG.md`、README 配置表、`docs/handoff.md`、`docs/testing-plan.md`
-- [ ] 补念头页截图
+- [ ] 补念头页截图（离线包已打：`dist/cortico-world-rhythm-1.3.0-offline.zip`，实机跑周期中）
 - [x] 装进 Coopanion（2026-12-25 15:37，1.3.0，启动验证通过）
 - [ ] 真机行为验证 + 发版（npm + GitHub Release + `[sync]`）

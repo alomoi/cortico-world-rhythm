@@ -1,11 +1,11 @@
-# 作息（Rhythm）离线安装包 · 1.2.0
+# 作息（Rhythm）离线安装包 · 1.3.0
 
 给不方便联网的环境用：不需要 npm，不需要联网，装完重启 Coopanion 就生效。
 
 ## 包里有什么
 
 ```
-cortico-world-rhythm-1.2.2-offline.tgz   插件本体
+cortico-world-rhythm-1.3.0-offline.tgz   插件本体
 install.bat                              Windows 双击安装
 install.ps1                              PowerShell 安装（备用）
 README.md                                本文件
@@ -22,10 +22,14 @@ README.md                                本文件
 
 ## 从旧版本升级
 
-- **市场版 1.1.3**：直接跑本安装包就会替换成 1.2.0，不需要先卸载。
-- **设置会自己搬**：1.1.x 的值写在 `config.json` 的 `worlds.rhythm` 里，1.2.0 第一次启动会把它们搬进
-  `data\rhythm\settings.json`，并记在 `diagnostics.json` 的 `settings.migrated` 里。
-- **旧文案不会丢**：`data\rhythm\messages.json` 里你改过的句子都保留，只补上新增的键。
+- **旧版本（市场版 1.1.x / 1.2.x / 旧离线包）**：直接跑本安装包就会替换成 1.3.0，不需要先卸载。
+- **设置会自己搬**：1.1.x 的值写在 `config.json` 的 `worlds.rhythm` 里，1.2.0 起第一次启动会把它们搬进
+  `data\rhythm\settings.json`，并记在 `diagnostics.json` 的 `settings.migrated` 里。1.3.0 新增的键自动补默认值
+  （念头、记日志提醒默认关，不会自己开口）。
+- **旧文案不会丢**：`data\rhythm\messages.json` 里你改过的句子都保留，只补上新增的键（1.3.0 补上 `record`；
+  没改过的旧 `bedtime` 默认句会自动升级成带「值得记的事」的新句）。
+- 1.3.0 起「发送回执核对」默认关闭（不再默认读 Core 的 `session-main.jsonl`）；需要的话在
+  `data\rhythm\settings.json` 里把 `verifySpeakReceipts` 设成 `true`。
 - 旧键 `backoffAfter` / `backoffFactor` 留着无害，不生效。
 
 ## 卸载
@@ -42,5 +46,5 @@ README.md                                本文件
 ## 说明
 
 - 装包不需要联网：tgz 就在同目录，pnpm 用 Coopanion 自带的那份。
-- 运行数据在 `<bot>\data\rhythm\`（设置、状态、公开状态、诊断）与桌宠工作区的 `partner\dreams.md`。
+- 运行数据在 `<bot>\data\rhythm\`（设置、状态、公开状态、诊断、消息、念头清单 `thoughts.json`）与桌宠工作区的 `partner\dreams.md`。
 - 作者：大肥鱼；fork 自 `cortico-world-selftalk@0.2.2`（MIT）。
