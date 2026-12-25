@@ -32,6 +32,8 @@ const { messagesPath } = await import('../src/messages.ts');
 const windows = await import('../src/windows.ts');
 const ctxmod = await import('../src/context.ts');
 const presenceMod = await import('../src/presence.ts');
+const thoughtsMod = await import('../src/thoughts.ts');
+const modelText = await import('../src/model-text.ts');
 const { fakeWorldContext } = await import('cortico/extensions/dry-mount.ts');
 const { SETTINGS_DEFAULTS } = await import('../src/settings.ts');
 const { rhythmPanels } = await import('../src/panel-model.ts');
@@ -195,6 +197,14 @@ function saidOn(h, channel, text, atMs = clock) {
   h.world.state.lastSaid = { at: atMs, text, channel };
 }
 
+/** 写念头清单文件（`<dataDir>/rhythm/thoughts.json`）。 */
+function writeThoughts(h, lines) {
+  const file = join(h.dir, 'deployment', 'data', 'rhythm', 'thoughts.json');
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ version: 1, _note: '', items: lines }, null, 2), 'utf8');
+}
+const readThoughtsFile = (h) => JSON.parse(readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'thoughts.json'), 'utf8'));
+
 /** 读运行时落盘的渠道表。 */
 function channelsOf(h) {
   return JSON.parse(readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'channels.json'), 'utf8'));
@@ -247,7 +257,7 @@ console.log('config defaults:');
   check('dream diary defaults to the workspace-relative path', d.dreamDiary === 'partner/dreams.md');
   check('the tool lists are empty by default (auto detection)', host.speakTools === '' && host.speakIgnore === '');
   check('loose speak matching defaults off (host section)', host.speakMatchAnywhere === false);
-  check('receipt checks default on (host section)', host.verifySpeakReceipts === true);
+  check('receipt checks default off (host section)', host.verifySpeakReceipts === false);
 }
 
 // ── 1. 安静计时与第一次唤醒 ────────────────────────────────────────────────
@@ -1780,7 +1790,7 @@ console.log('a channel-reported send failure is not counted:');
 console.log('send receipts from the session record:');
 {
   at('2026-11-02T09:00:00+08:00');
-  const h = harness({ backoffAfter: 1, quietMinutes: 10 });
+  const h = harness({ backoffAfter: 1, quietMinutes: 10, verifySpeakReceipts: true });
   await boot(h);
   const dataDir = join(h.dir, 'deployment', 'data');
   const record = (callId, output) => JSON.stringify({ item: { type: 'function_call_output', call_id: callId, output } });
@@ -2887,8 +2897,9 @@ console.log('panel: load hands every page the same picture:');
   await boot(h);
   const ui = h.world.webUi('zh');
   const snap = await ui.invoke('state', 'load', []);
-  check('seven pages are declared', Array.isArray(snap.panels) && snap.panels.length === 7, String(snap.panels?.length));
+  check('eight pages are declared', Array.isArray(snap.panels) && snap.panels.length === 8, String(snap.panels?.length));
   check('every page id is a plain slug', snap.panels.every((page) => /^[a-z0-9-]+$/.test(page.id)), snap.panels.map((page) => page.id).join(','));
+  check('thoughts sits between dreams and presence', snap.panels.map((page) => page.id).join(',') === 'state,nudge,sleep,dream,thoughts,away,channels,text', snap.panels.map((page) => page.id).join(','));
   check('every page carries a title and a description', snap.panels.every((page) => `${page.title}${page.description ?? ''}`.length > 4));
   const nudgePage = snap.panels.find((page) => page.id === 'nudge');
   check('the nudge page lists its fields', Array.isArray(nudgePage?.fields) && nudgePage.fields.length >= 8, String(nudgePage?.fields?.length));
@@ -2897,7 +2908,7 @@ console.log('panel: load hands every page the same picture:');
   check('the current values come along', snap.settings.quietMinutes === 15, String(snap.settings.quietMinutes));
   check('the host-only switch stays out of the values', snap.settings.debug === undefined && snap.settings.enabled === undefined);
   check('the paths point into the world data folder', snap.paths.settings === join(h.dir, 'deployment', 'data', 'rhythm', 'settings.json'), snap.paths.settings);
-  check('and name the other three files', snap.paths.channels.endsWith('channels.json') && snap.paths.messages.endsWith('messages.json') && snap.paths.status.endsWith('status.json'));
+  check('and name the other files', snap.paths.channels.endsWith('channels.json') && snap.paths.messages.endsWith('messages.json') && snap.paths.status.endsWith('status.json') && snap.paths.thoughts.endsWith('thoughts.json'));
   check('the wording page knows the five hints', Array.isArray(snap.messages.kinds) && snap.messages.kinds.length === 5 && snap.messages.kinds.includes('bedtime'), JSON.stringify(snap.messages.kinds));
   check('status is part of the picture', typeof snap.status?.plan === 'object' && typeof snap.status?.today?.nudges === 'number');
   check('nothing is reported as broken', Array.isArray(snap.problems) && snap.problems.length === 0, JSON.stringify(snap.problems));
@@ -3072,6 +3083,10 @@ console.log('panel: dependent settings point at their switch:');
     'dreamEnabled>dreamChance',
     'dreamEnabled>dreamMaxPerNight',
     'sleepWindow>bedtimeGraceMinutes',
+    'thoughtsEnabled>thoughtChance',
+    'thoughtsEnabled>thoughtsOffPeak',
+    'thoughtsEnabled>thoughtsWindow',
+    'thoughtsOffPeak>thoughtsHolidays',
     'wakeHint>wakeGapMinutes',
     'wakeHint>wakeHintSeconds',
     'willingnessEnabled>willingnessHint',
@@ -3423,6 +3438,60 @@ console.log('panel: every page paints from real server data:');
     const revivedSettings = settingsOf(shell);
     check('turning it off puts a real number back', revived?.ok === true && revivedSettings.maxRounds === 4 && revivedSettings.maxRoundsBackup === 4, `${revivedSettings.maxRounds}/${revivedSettings.maxRoundsBackup}`);
     await shell.world.stop();
+  }
+
+  {
+    // 念头页：勾上「按 DeepSeek 谷时」后自定义时段灰掉；下面那格清单单独保存。
+    const tShell = harness({ thoughtsEnabled: true, thoughtsOffPeak: false });
+    boot(tShell);
+    const tRoot = makeElement('div');
+    await pages.thoughts.mount({
+      pageId: 'world:rhythm', panelId: 'thoughts', language: 'zh', root: tRoot,
+      signal: new AbortController().signal,
+      invoke: (method, args) => tShell.world.webUi('zh').invoke('thoughts', method, args ?? []),
+      interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
+      ui: makeUi(),
+    });
+    const textInputs = [];
+    const areas = [];
+    const walk = (node, visit) => {
+      visit(node);
+      for (const child of node.children ?? []) {
+        if (child && typeof child === 'object') walk(child, visit);
+      }
+    };
+    walk(tRoot, (node) => {
+      if (node?.tagName === 'INPUT' && node.type === 'text') textInputs.push(node);
+      if (node?.tagName === 'TEXTAREA') areas.push(node);
+    });
+    const [windowInput, holidayInput] = textInputs;
+    let offPeakNode = null;
+    walk(tRoot, (node) => {
+      if (typeof node.onChange === 'function' && String(node.textContent ?? '').includes('按 DeepSeek 谷时')) offPeakNode = node;
+    });
+    const countClass = (name) => {
+      let total = 0;
+      walk(tRoot, (node) => { if (node.classList?.contains?.(name)) total += 1; });
+      return total;
+    };
+    check('thoughts ui: the two clock boxes are drawn', Boolean(windowInput && holidayInput), String(textInputs.length));
+    check('thoughts ui: the custom window starts editable', windowInput?.disabled === false, String(windowInput?.disabled));
+    offPeakNode?.toggle();
+    check('thoughts ui: turning off-peak on greys the custom window out', windowInput?.disabled === true && countClass('rhythm-row-off') >= 1, `${windowInput?.disabled}/${countClass('rhythm-row-off')}`);
+    offPeakNode?.toggle();
+    check('thoughts ui: turning it off makes the window editable again', windowInput?.disabled === false, String(windowInput?.disabled));
+
+    const area = areas[0];
+    check('thoughts ui: the list starts empty', area?.value === '', JSON.stringify(area?.value));
+    area.value = '或许可以去B站逛逛。\n\n或许可以画幅画。';
+    let saveNode = null;
+    walk(tRoot, (node) => { if (typeof node.onClick === 'function' && String(node.textContent ?? '') === '保存念头清单') saveNode = node; });
+    saveNode?.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const savedItems = readThoughtsFile(tShell).items;
+    check('thoughts ui: the save button writes the list', savedItems.join('|') === '或许可以去B站逛逛。|或许可以画幅画。', JSON.stringify(savedItems));
+    check('thoughts ui: the box is redrawn without the blank line', area?.value === '或许可以去B站逛逛。\n或许可以画幅画。', JSON.stringify(area?.value));
+    await tShell.world.stop();
   }
 
   const channelsPage = (() => {
@@ -4101,7 +4170,7 @@ console.log('wording page: the reader can rewrite the hints:'); {
   const readMessages = () => JSON.parse(readFileSync(messagesFile, 'utf8'));
 
   check('the page is called rhythm wording', rhythmPanels('zh').find((one) => one.id === 'text')?.title === '作息提示');
-  check('the wording page hands over the five hints', Object.keys(page.messages?.texts ?? {}).length === 5, Object.keys(page.messages?.texts ?? {}).join(','));
+  check('the wording page hands over the five hints and the reminder', Object.keys(page.messages?.texts ?? {}).length === 6 && typeof page.messages?.texts?.record === 'string', Object.keys(page.messages?.texts ?? {}).join(','));
   check('and the four willingness lines', (page.messages?.willing ?? []).length === 4, String((page.messages?.willing ?? []).length));
   check('the placeholders offered never name a person', !(page.messages?.placeholders ?? []).includes('{user}'), (page.messages?.placeholders ?? []).join(' '));
   check('the factory dream text does not name one either', !String(page.messages?.defaults?.dream ?? '').includes('{user}'));
@@ -4172,6 +4241,344 @@ console.log('status: the day cap shows up in the plan:');
   check('and no next wake-up is promised', used.plan?.nextNudgeAt === null, JSON.stringify(used.plan));
   await h.world.stop();
 }
+
+// ── 念头与记日志提醒 ───────────────────────────────────────────────────────
+console.log('thoughts: defaults are off and change nothing:');
+{
+  const d = SETTINGS_DEFAULTS;
+  check('thoughts default off', d.thoughtsEnabled === false);
+  check('thought chance defaults to 0.5', d.thoughtChance === 0.5);
+  check('thought window defaults empty (all day)', d.thoughtsWindow === '');
+  check('deepseek off-peak defaults off', d.thoughtsOffPeak === false);
+  check('holiday list defaults empty', d.thoughtsHolidays === '');
+  check('the note-keeping reminder defaults off', d.recordHint === false);
+
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10 });
+  await boot(h);
+  advance(11);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('with thoughts off the nudge carries no thought', !text.includes('B站'), text);
+  check('and no note-keeping reminder either', !text.includes('记两句'), text);
+  await h.world.stop();
+}
+
+console.log('thoughts: a picked line sits right before the closing line:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1 });
+  writeThoughts(h, ['或许可以去B站逛逛。', '或许可以画幅画。']);
+  let n = 0;
+  const seq = [0.1, 0.1, 0.1, 0.1, 0.1, 0.1];
+  h.world.opts.random = () => seq[Math.min(n++, seq.length - 1)];
+  const logged = [];
+  h.host.log.info = (msg, data) => { if (String(msg).includes('念头')) logged.push({ msg, data }); };
+  await boot(h);
+  advance(11);
+  h.world.tick();
+  const first = String(h.pushes.at(-1).spec.render());
+  const lines = first.split('\n');
+  check('a picked thought is placed as its own line', lines.includes('或许可以去B站逛逛。'), first);
+  check('right before the closing line', lines[lines.length - 2] === '或许可以去B站逛逛。', JSON.stringify(lines));
+  check('with no label or time in front of it', !lines.some((line) => line.includes('念头') || line.includes('[作息] 或许')), first);
+  check('the picked line is remembered in the state file', readState(h).lastThought === '或许可以去B站逛逛。', JSON.stringify(readState(h).lastThought));
+  check('and the status file shows it', statusOf(h).thoughts?.last === '或许可以去B站逛逛。' && statusOf(h).thoughts?.outcome === 'picked', JSON.stringify(statusOf(h).thoughts));
+  check('the log names the outcome but not the text', logged.length > 0 && logged.every((entry) => !JSON.stringify(entry).includes('B站')), JSON.stringify(logged));
+
+  advance(11);
+  h.world.tick();
+  const second = String(h.pushes.at(-1).spec.render());
+  check('the next roll does not repeat the last line', !second.includes('或许可以去B站逛逛。') && second.includes('或许可以画幅画。'), second);
+  await h.world.stop();
+}
+
+console.log('thoughts: a missed roll is a quiet no-op:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 0.5 });
+  writeThoughts(h, ['或许可以去B站逛逛。']);
+  let n = 0;
+  const seq = [0.9, 0.9, 0.9, 0.9];
+  h.world.opts.random = () => seq[Math.min(n++, seq.length - 1)];
+  await boot(h);
+  advance(11);
+  h.world.tick();
+  const text = String(h.pushes.at(-1).spec.render());
+  check('a missed roll leaves the thought out', !text.includes('B站'), text);
+  check('the state records the miss', readState(h).lastThoughtOutcome === 'skipped' && readState(h).lastThought === null, JSON.stringify({ o: readState(h).lastThoughtOutcome, l: readState(h).lastThought }));
+  check('the status records the miss', statusOf(h).thoughts?.outcome === 'skipped', JSON.stringify(statusOf(h).thoughts));
+  await h.world.stop();
+
+  const zero = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 0 });
+  writeThoughts(zero, ['或许可以去B站逛逛。']);
+  zero.world.opts.random = () => { throw new Error('chance 0 must not roll'); };
+  await boot(zero);
+  advance(11);
+  zero.world.tick();
+  check('a zero chance never rolls the dice', zero.pushes.length === 1 && !String(zero.pushes[0].spec.render()).includes('B站'));
+  await zero.world.stop();
+}
+
+console.log('thoughts: the window and the empty list gate the roll:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1, thoughtsWindow: '12:00-14:00' });
+  writeThoughts(h, ['或许可以去B站逛逛。']);
+  h.world.opts.random = () => { throw new Error('out of window must not roll'); };
+  await boot(h);
+  advance(11);
+  h.world.tick();
+  check('outside the thought window no thought is attached', h.pushes.length === 1 && !String(h.pushes[0].spec.render()).includes('B站'));
+  check('and the state records no roll', readState(h).lastThoughtOutcome === null, JSON.stringify(readState(h).lastThoughtOutcome));
+  await h.world.stop();
+
+  at('2026-11-02T23:00:00+08:00');
+  const wrap = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1, thoughtsWindow: '22:00-02:00' });
+  writeThoughts(wrap, ['或许可以去B站逛逛。']);
+  let k = 0;
+  wrap.world.opts.random = () => [0.1, 0.1][Math.min(k++, 1)];
+  await boot(wrap);
+  advance(11);
+  wrap.world.tick();
+  check('a window wrapping past midnight works too', String(wrap.pushes.at(-1).spec.render()).includes('或许可以去B站逛逛。'));
+  await wrap.world.stop();
+
+  at('2026-11-02T09:00:00+08:00');
+  const empty = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1 });
+  empty.world.opts.random = () => { throw new Error('an empty list must not roll'); };
+  await boot(empty);
+  advance(11);
+  empty.world.tick();
+  check('an empty list means no roll and no line', empty.pushes.length === 1 && !String(empty.pushes[0].spec.render()).includes('B站'));
+  check('and the state stays untouched', readState(empty).lastThoughtOutcome === null);
+  await empty.world.stop();
+}
+
+console.log('thoughts: deepseek off-peak rules and the holiday list:');
+{
+  const T = thoughtsMod;
+  const utc = (when) => Date.parse(when);
+  const noHol = new Set();
+  check('monday 01:00 UTC is peak', T.isDeepSeekOffPeak(utc('2026-11-02T01:00:00Z'), noHol) === false);
+  check('monday 03:59 UTC is still peak', T.isDeepSeekOffPeak(utc('2026-11-02T03:59:00Z'), noHol) === false);
+  check('monday 04:00 UTC is off-peak', T.isDeepSeekOffPeak(utc('2026-11-02T04:00:00Z'), noHol) === true);
+  check('monday 06:00 UTC is peak again', T.isDeepSeekOffPeak(utc('2026-11-02T06:00:00Z'), noHol) === false);
+  check('monday 10:00 UTC is off-peak', T.isDeepSeekOffPeak(utc('2026-11-02T10:00:00Z'), noHol) === true);
+  check('friday 02:00 UTC is peak', T.isDeepSeekOffPeak(utc('2026-11-06T02:00:00Z'), noHol) === false);
+  check('saturday 02:00 UTC is off-peak', T.isDeepSeekOffPeak(utc('2026-11-07T02:00:00Z'), noHol) === true);
+  check('sunday 02:00 UTC is off-peak', T.isDeepSeekOffPeak(utc('2026-11-08T02:00:00Z'), noHol) === true);
+  check('a holiday date is off-peak all day', T.isDeepSeekOffPeak(utc('2026-11-02T02:00:00Z'), new Set(['2026-11-02'])) === true);
+  const parsed = T.parseHolidays('2026-01-01, 2026-02-30, 2026-02-17，');
+  check('valid holiday dates are kept', parsed.days.has('2026-01-01') && parsed.days.has('2026-02-17'), [...parsed.days].join(','));
+  check('an impossible date is reported', parsed.invalid.includes('2026-02-30'), parsed.invalid.join(','));
+}
+
+console.log('thoughts: off-peak mode ignores the custom window:');
+{
+  at('2026-11-02T09:30:00+08:00');
+  const peak = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1, thoughtsWindow: '00:00-00:01', thoughtsOffPeak: true });
+  writeThoughts(peak, ['或许可以去B站逛逛。']);
+  peak.world.opts.random = () => { throw new Error('peak must not roll'); };
+  await boot(peak);
+  advance(11);
+  peak.world.tick();
+  check('peak hours block the thought even if the custom window would allow', peak.pushes.length === 1 && !String(peak.pushes[0].spec.render()).includes('B站'));
+  await peak.world.stop();
+
+  at('2026-11-02T12:30:00+08:00');
+  const off = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1, thoughtsWindow: '00:00-00:01', thoughtsOffPeak: true, thoughtsHolidays: '2026-11-02' });
+  writeThoughts(off, ['或许可以去B站逛逛。']);
+  let n = 0;
+  off.world.opts.random = () => [0.1, 0.1][Math.min(n++, 1)];
+  await boot(off);
+  advance(11);
+  off.world.tick();
+  check('off-peak allows it and the holiday list is honoured', String(off.pushes.at(-1).spec.render()).includes('或许可以去B站逛逛。'));
+  await off.world.stop();
+}
+
+console.log('thoughts: never ride on sleep hints or dry runs:');
+{
+  at('2026-11-02T21:50:00+08:00');
+  const h = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1, sleepWindow: '22:00-08:00', sleepJitterMinutes: 0, bedtimeGraceMinutes: 0 });
+  writeThoughts(h, ['或许可以去B站逛逛。']);
+  let n = 0;
+  h.world.opts.random = () => [0.1, 0.1][Math.min(n++, 1)];
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  const hintText = h.hints.length ? String(h.hints[0].spec.render()) : '';
+  check('the bedtime hint carries no thought', h.hints.length === 1 && !hintText.includes('B站'), hintText);
+  await h.world.stop();
+
+  at('2026-11-02T09:00:00+08:00');
+  const shadow = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 1, dryRun: true });
+  writeThoughts(shadow, ['或许可以去B站逛逛。']);
+  let k = 0;
+  shadow.world.opts.random = () => [0.1, 0.1][Math.min(k++, 1)];
+  const shadowLogs = [];
+  shadow.host.log.info = (msg, data) => { if (String(msg).includes('影子')) shadowLogs.push(data); };
+  await boot(shadow);
+  advance(11);
+  shadow.world.tick();
+  check('a dry run shows the thought in its log', shadowLogs.length > 0 && String(shadowLogs[0]?.text ?? '').includes('或许可以去B站逛逛。'), JSON.stringify(shadowLogs[0]?.text));
+  check('and does not remember it', readState(shadow).lastThought === null && readState(shadow).lastThoughtOutcome === null, JSON.stringify({ t: readState(shadow).lastThought, o: readState(shadow).lastThoughtOutcome }));
+  await shadow.world.stop();
+}
+
+console.log('thoughts: the page sits between dreams and presence and saves its list:');
+{
+  const order = rhythmPanels('zh').map((page) => page.id).join(',');
+  check('the page order puts thoughts between dreams and presence', order === 'state,nudge,sleep,dream,thoughts,away,channels,text', order);
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({});
+  await boot(h);
+  const ui = h.world.webUi('zh');
+  const payload = await ui.invoke('thoughts', 'load', []);
+  const page = (payload.panels ?? []).find((one) => one.id === 'thoughts');
+  check('the page is called 念头', page?.title === '念头', page?.title);
+  const keys = (page?.fields ?? []).map((field) => field.key).join(',');
+  check('its fields are the switches and the clock controls', keys === 'thoughtsEnabled,thoughtChance,thoughtsWindow,thoughtsOffPeak,thoughtsHolidays', keys);
+  const windowField = (page?.fields ?? []).find((field) => field.key === 'thoughtsWindow');
+  const holidayField = (page?.fields ?? []).find((field) => field.key === 'thoughtsHolidays');
+  check('the custom window greys out when off-peak is on', windowField?.disabledWhen === 'thoughtsOffPeak', JSON.stringify(windowField?.disabledWhen));
+  check('the holiday list hangs off the off-peak switch', holidayField?.dependsOn === 'thoughtsOffPeak', JSON.stringify(holidayField?.dependsOn));
+  check('a fresh install has an empty thought list', (payload.thoughts?.items ?? []).length === 0 && existsSync(join(h.dir, 'deployment', 'data', 'rhythm', 'thoughts.json')));
+
+  const saved = await ui.invoke('thoughts', 'thoughts.save', [['或许可以去B站逛逛。', '  ', '或许可以画幅画。', '或许可以去B站逛逛。']]);
+  check('the list is trimmed and de-duplicated', saved?.ok === true && readThoughtsFile(h).items.join('|') === '或许可以去B站逛逛。|或许可以画幅画。', JSON.stringify(readThoughtsFile(h).items));
+  const reloaded = await ui.invoke('thoughts', 'load', []);
+  check('the page hands the list back', (reloaded.thoughts?.items ?? []).length === 2);
+
+  const tooLong = await ui.invoke('thoughts', 'thoughts.save', [['一'.repeat(81)]]);
+  check('an over-long line is refused', tooLong?.ok === false && String(tooLong.problems?.join(' ')).includes('81'), JSON.stringify(tooLong));
+  const tooMany = await ui.invoke('thoughts', 'thoughts.save', [Array.from({ length: 51 }, (_, i) => `念头${i}`)]);
+  check('too many lines are refused', tooMany?.ok === false && String(tooMany.problems?.join(' ')).includes('50'), JSON.stringify(tooMany));
+  check('a refused save leaves the file alone', readThoughtsFile(h).items.length === 2);
+
+  const badHoliday = await ui.invoke('thoughts', 'save', [{ thoughtsHolidays: '2026-13-01' }]);
+  check('a bad holiday date is refused', badHoliday?.ok === false && String(badHoliday.problems?.join(' ')).includes('thoughtsHolidays'), JSON.stringify(badHoliday));
+  const holidays = await ui.invoke('thoughts', 'save', [{ thoughtsHolidays: '2026-01-01, 2026-02-17' }]);
+  check('holiday dates are saved', holidays?.ok === true && settingsOf(h).thoughtsHolidays === '2026-01-01, 2026-02-17', JSON.stringify(settingsOf(h).thoughtsHolidays));
+  await h.world.stop();
+}
+
+console.log('thoughts: over-long messages drop quotes first, then the thought:');
+{
+  const mt = modelText;
+  const base = { at: '09:00', quietMinutes: 10, again: false, round: 1, unanswered: false };
+  const longQuote = '甲'.repeat(400);
+  const withThought = mt.nudgeText('zh', { ...base, exchange: { at: '09:00', channel: '对话窗口', text: longQuote }, thought: '或许可以去B站逛逛。' });
+  check('a long quote is dropped before the thought', withThought.includes('或许可以去B站逛逛。') && !withThought.includes(longQuote) && withThought.length <= 440, String(withThought.length));
+  const ordered = mt.nudgeText('zh', { ...base, exchange: { at: '09:00', channel: '对话窗口', text: '在吗' }, thought: '或许可以去B站逛逛。' });
+  const oLines = ordered.split('\n');
+  const quoteAt = oLines.findIndex((line) => line.includes('在吗'));
+  const thoughtAt = oLines.indexOf('或许可以去B站逛逛。');
+  check('quotes come before the thought, the thought before the closing', quoteAt >= 0 && thoughtAt > quoteAt && thoughtAt === oLines.length - 2, JSON.stringify(oLines));
+  const squeezed = mt.nudgeText('zh', { ...base, unanswered: true, unansweredText: '乙'.repeat(380), thought: '或许可以去B站逛逛。' });
+  check('when even the facts are too long the thought goes before them', !squeezed.includes('或许可以去B站逛逛。') && squeezed.length <= 440, String(squeezed.length));
+  check('but the opening and closing always stay', squeezed.startsWith('[09:00] [作息] 安静了约 10 分钟') && squeezed.endsWith('不想就结束这一轮。'), squeezed);
+  const en = mt.nudgeText('en', { ...base, recordHint: 'If anything is worth noting, jot it down while it is fresh.' });
+  check('in English the reminder is separated by a space', en.split('\n')[0].endsWith('nobody is talking to you. If anything is worth noting, jot it down while it is fresh.'), en.split('\n')[0]);
+  const enThought = mt.nudgeText('en', { ...base, thought: '或许可以去B站逛逛。' });
+  check('the thought is kept verbatim in either language', enThought.split('\n').includes('或许可以去B站逛逛。'), enThought);
+  const both = mt.nudgeText('zh', { ...base, recordHint: '眼前有要记的就顺手记两句。', exchange: { at: '09:00', channel: '对话窗口', text: '在吗' }, thought: '或许可以去B站逛逛。' });
+  const bLines = both.split('\n');
+  check('reminder first, then facts/quotes, then the thought, then the closing', bLines[0].includes('眼前有要记的就顺手记两句。') && bLines[bLines.length - 2] === '或许可以去B站逛逛。' && bLines.some((line) => line.includes('在吗')), JSON.stringify(bLines));
+  const quiet = mt.nudgeText('zh', { ...base, quietOnly: true, recordHint: '眼前有要记的就顺手记两句。' });
+  check('the short opening gets the reminder too', quiet.split('\n')[0] === '[09:00] [作息] 安静了约 10 分钟。眼前有要记的就顺手记两句。', quiet.split('\n')[0]);
+}
+
+console.log('record reminder: the bedtime hint points at the log, and the nudge gets it only when asked:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10 });
+  await boot(h);
+  const zhDefaults = (await h.world.webUi('zh').invoke('text', 'load', [])).messages;
+  check('the bedtime default mentions noting the day', String(zhDefaults?.texts?.bedtime ?? '').includes('值得记的事'), String(zhDefaults?.texts?.bedtime));
+  check('the record default is offered for editing', String(zhDefaults?.defaults?.record ?? '').includes('记两句'), String(zhDefaults?.defaults?.record));
+  advance(11);
+  h.world.tick();
+  check('with the switch off the nudge has no reminder', !String(h.pushes.at(-1).spec.render()).split('\n')[0].includes('记两句'), String(h.pushes.at(-1).spec.render()));
+  await h.world.stop();
+
+  const on = harness({ quietMinutes: 10, recordHint: true });
+  await boot(on);
+  advance(11);
+  on.world.tick();
+  const text = String(on.pushes.at(-1).spec.render());
+  const firstLine = text.split('\n')[0];
+  check('the reminder rides on the first line when the switch is on', firstLine.includes('没有人跟你说话') && firstLine.includes('眼前有要记的就顺手记两句'), firstLine);
+  check('and the rest of the message keeps its shape', text.includes('想说话就用你平时的方式'), text);
+  await on.world.stop();
+
+  at('2026-11-02T21:50:00+08:00');
+  const sleep = harness({ quietMinutes: 10, sleepWindow: '22:00-08:00', sleepJitterMinutes: 0, bedtimeGraceMinutes: 0, recordHint: true });
+  await boot(sleep);
+  advance(10);
+  sleep.world.tick();
+  const hint = sleep.hints.length ? String(sleep.hints[0].spec.render()) : '';
+  check('no reminder is glued onto the sleep hints', sleep.hints.length === 1 && !hint.includes('眼前有要记的'), hint);
+  await sleep.world.stop();
+}
+
+console.log('record reminder: the wording page edits it and reset brings it back:');
+{
+  const h = harness({ quietMinutes: 10, recordHint: true });
+  await boot(h);
+  const ui = h.world.webUi('zh');
+  const fileOf = () => JSON.parse(readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'messages.json'), 'utf8'));
+  const saved = await ui.invoke('text', 'text.save', [{ record: '眼前有要记的就顺手记下来。' }]);
+  check('a rewrite of the reminder lands in messages.json', saved?.ok === true && fileOf().zh.record === '眼前有要记的就顺手记下来。', JSON.stringify(fileOf().zh.record));
+  check('and does not touch the other hints', fileOf().zh.bedtime.includes('值得记的事'), fileOf().zh.bedtime);
+  const empty = await ui.invoke('text', 'text.save', [{ record: '   ' }]);
+  check('an empty reminder is refused', empty?.ok === false && String(empty.problems?.join(' ')).includes('record'), JSON.stringify(empty));
+  const page = await ui.invoke('text', 'load', []);
+  check('the wording page hands over the reminder text', page.messages?.texts?.record === '眼前有要记的就顺手记下来。', JSON.stringify(page.messages?.texts?.record));
+  const reset = await ui.invoke('text', 'text.reset', []);
+  check('reset restores both the new bedtime text and the reminder', reset?.ok === true && fileOf().zh.bedtime.includes('值得记的事') && fileOf().zh.record === '眼前有要记的就顺手记两句。', JSON.stringify({ b: fileOf().zh.bedtime, r: fileOf().zh.record }));
+  await h.world.stop();
+}
+
+console.log('record reminder: an untouched old messages.json is upgraded, an edited one is kept:');
+{
+  const oldBed = '[{at}] [作息] 你的眼皮越来越重，该准备睡觉了。\n想说话就用你平时的方式道个晚安，想做事就用工具，不想就结束这一轮。';
+  const dir = join(SCRATCH_ROOT, 'legacy-messages');
+  mkdirSync(join(dir, 'deployment', 'data', 'rhythm'), { recursive: true });
+  writeFileSync(join(dir, 'deployment', 'data', 'rhythm', 'messages.json'), JSON.stringify({ version: 1, zh: { bedtime: oldBed }, en: {} }, null, 2), 'utf8');
+  const h = harness({}, { dir });
+  await boot(h);
+  const file = JSON.parse(readFileSync(join(dir, 'deployment', 'data', 'rhythm', 'messages.json'), 'utf8'));
+  check('an untouched legacy bedtime line is upgraded', String(file.zh.bedtime).includes('值得记的事'), String(file.zh.bedtime));
+  check('and the new reminder key gets its default filled in', String(file.zh.record).includes('记两句'), JSON.stringify(file.zh.record));
+  await h.world.stop();
+
+  const dir2 = join(SCRATCH_ROOT, 'custom-bedtime');
+  mkdirSync(join(dir2, 'deployment', 'data', 'rhythm'), { recursive: true });
+  writeFileSync(join(dir2, 'deployment', 'data', 'rhythm', 'messages.json'), JSON.stringify({ version: 1, zh: { bedtime: oldBed + '（我改过）' }, en: {} }, null, 2), 'utf8');
+  const h2 = harness({}, { dir: dir2 });
+  await boot(h2);
+  const file2 = JSON.parse(readFileSync(join(dir2, 'deployment', 'data', 'rhythm', 'messages.json'), 'utf8'));
+  check('a line the reader edited is left alone', String(file2.zh.bedtime).includes('我改过'), String(file2.zh.bedtime));
+  await h2.world.stop();
+}
+
+console.log('receipt checks: off by default means a failed send still counts:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10 });
+  await boot(h);
+  let receiptCalls = 0;
+  const original = h.world.receiptStatusFor.bind(h.world);
+  h.world.receiptStatusFor = (...args) => { receiptCalls += 1; return original(...args); };
+  h.world.attempt = { at: clock, spoke: true, replied: false, calls: ['call_fail'] };
+  h.world.settleAttempt();
+  check('a failed send still counts when receipt checking is off', h.world.state.unanswered === 1, String(h.world.state.unanswered));
+  check('and the session file is never consulted', receiptCalls === 0, String(receiptCalls));
+  await h.world.stop();
+}
+
 
 Date.now = realNow;
 console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);

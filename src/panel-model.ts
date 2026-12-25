@@ -50,6 +50,7 @@ interface PanelText {
   nudge: { title: string; description: string };
   sleep: { title: string; description: string };
   dream: { title: string; description: string };
+  thoughts: { title: string; description: string };
   away: { title: string; description: string };
   channels: { title: string; description: string };
   text: { title: string; description: string };
@@ -71,6 +72,10 @@ const ZH: PanelText = {
   dream: {
     title: '做梦',
     description: '睡眠中按概率做梦，梦由桌宠自己写进小本本。',
+  },
+  thoughts: {
+    title: '念头',
+    description: '搭话唤醒时按概率随手带一句你写的小念头；没掷中就是轮空。念头清单在下面一格，一行一条。',
   },
   away: {
     title: '场景感知',
@@ -102,6 +107,10 @@ const EN: PanelText = {
   dream: {
     title: 'Dreams',
     description: 'A chance of a dream while it sleeps, written into its own notebook.',
+  },
+  thoughts: {
+    title: 'Thoughts',
+    description: 'Attach a little whim of yours to a wake-up by chance; a missed roll means no line. One entry per line below.',
   },
   away: {
     title: 'Presence',
@@ -142,8 +151,17 @@ function num(
 }
 
 /** 文本项；格式容易写错的给个例子当 placeholder。 */
-function text(key: keyof RhythmSettings, label: string, hint: string, placeholder?: string): PanelField {
-  return { key, kind: 'text', label, hint, placeholder };
+function text(
+  key: keyof RhythmSettings,
+  label: string,
+  hint: string,
+  placeholder?: string,
+  extra: { child?: boolean; dependsOn?: keyof RhythmSettings; disabledWhen?: keyof RhythmSettings } = {},
+): PanelField {
+  return {
+    key, kind: 'text', label, hint, placeholder,
+    child: extra.child, dependsOn: extra.dependsOn, disabledWhen: extra.disabledWhen,
+  };
 }
 
 /** 开关项。 */
@@ -173,6 +191,7 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     bool('willingnessHint', t.willingnessHintTitle, t.willingnessHintDescription, { child: true, dependsOn: 'willingnessEnabled' }),
     // 与搭话意愿互斥的兜底：意愿开着时这一项灰掉、按 0（不限）走。排在意愿那一块（含子项）后面。
     num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20, { disabledWhen: 'willingnessEnabled', zeroLabel: 'unlimited' }),
+    bool('recordHint', t.recordHintTitle, t.recordHintDescription),
     bool('onlyWhenIdle', t.onlyWhenIdleTitle, t.onlyWhenIdleDescription),
   ];
 
@@ -198,6 +217,15 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     text('dreamDiary', t.dreamDiaryTitle, t.dreamDiaryDescription, 'partner/dreams.md'),
   ];
 
+  /** 念头：开关、概率、时段（自定义或 DeepSeek 谷时）、节假日表；清单在页签下方单独一格。 */
+  const thoughts: PanelField[] = [
+    bool('thoughtsEnabled', t.thoughtsEnabledTitle, t.thoughtsEnabledDescription),
+    num('thoughtChance', t.thoughtChanceTitle, t.thoughtChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'thoughtsEnabled', zeroLabel: 'off' }),
+    text('thoughtsWindow', t.thoughtsWindowTitle, t.thoughtsWindowDescription, '12:30-14:00', { child: true, dependsOn: 'thoughtsEnabled', disabledWhen: 'thoughtsOffPeak' }),
+    bool('thoughtsOffPeak', t.thoughtsOffPeakTitle, t.thoughtsOffPeakDescription, { child: true, dependsOn: 'thoughtsEnabled' }),
+    text('thoughtsHolidays', t.thoughtsHolidaysTitle, t.thoughtsHolidaysDescription, '2026-01-01, 2026-02-17', { child: true, dependsOn: 'thoughtsOffPeak' }),
+  ];
+
   /** 不在场：探测开关、判定阈值、锁屏时的行为。 */
   const away: PanelField[] = [
     bool('awayDetection', t.awayDetectionTitle, t.awayDetectionDescription),
@@ -219,6 +247,7 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     { id: 'nudge', ...s.nudge, fields: nudge },
     { id: 'sleep', ...s.sleep, fields: sleep },
     { id: 'dream', ...s.dream, fields: dream },
+    { id: 'thoughts', ...s.thoughts, fields: thoughts },
     { id: 'away', ...s.away, fields: away },
     { id: 'channels', ...s.channels, fields: quote },
     { id: 'text', ...s.text, fields: [] },

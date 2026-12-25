@@ -236,7 +236,7 @@ Say goodnight in your usual way if you want to talk, do something with your tool
 2. 概率 0 → 永不；概率 1 → 必中（清单非空）；注入 `random` 定序验证 `>= chance` 时 `skipped`、`< chance` 时 `picked`；
 3. 只跟搭话唤醒：睡眠/醒来/被吵醒/做梦提示里不出现念头；
 4. 时段：留空=全天；`12:30-14:00` 内/外；跨午夜 `22:00-02:00`；多段；格式坏 → 当不在时段（不抛）；
-5. DeepSeek 谷时：UTC 周一 01:59 峰 / 02:00 谷、04:00 谷；06:00 峰 / 09:59 峰 / 10:00 谷；周六周日全天谷；假日在 `thoughtsHolidays` → 工作日也谷；假日格式不合 → 保存报错；北京时间换算边界（UTC 01:00 = 北京 09:00）；
+5. DeepSeek 谷时：UTC 周一 01:59 峰 / 02:00 仍峰、04:00 谷；06:00 峰 / 09:59 峰 / 10:00 谷；周六周日全天谷；假日在 `thoughtsHolidays` → 工作日也谷；假日格式不合 → 保存报错；北京时间换算边界（UTC 01:00 = 北京 09:00）；
 6. `thoughtsOffPeak=true` 时 `thoughtsWindow` 被忽略（即使窗口内、但峰时也不给念头）；
 7. 不连续重复：连续两次 picked 不会同一条；单条清单照常重复；轮空后下一次仍可抽到上一条；
 8. 正文位置：念头行在事实/引用之后、收尾句之前；单独一行、无前缀；未抽中时正文完全不含空行；
@@ -270,8 +270,8 @@ Say goodnight in your usual way if you want to talk, do something with your tool
 
 ## 七、发版清单（1.3.0，待办）
 
-- [ ] 本设计实现 + 测试
-- [ ] P8：`verifySpeakReceipts` 默认改 `false`（见 `docs/p8-receipt-policy.md`）
+- [x] 本设计实现 + 测试（2026-12-25；`check.mjs` PASS、`smoke.mjs` 744 条全绿）
+- [x] P8：`verifySpeakReceipts` 默认改 `false`（见 `docs/p8-receipt-policy.md`）
 - [ ] 市场文案「七页设置面板」→「八页设置面板（… / 念头 / …）」，补念头页截图；`package.json` 两处描述同步
-- [ ] `CHANGELOG.md`、README 配置表、`docs/handoff.md`、`docs/testing-plan.md`
-- [ ] `check.mjs` / `smoke.mjs` 全绿后发版（npm + GitHub Release + `[sync]`）
+- [ ] `CHANGELOG.md`、README 配置表、`docs/handoff.md`、`docs/testing-plan.md`（README / handbook 本轮已改）
+- [ ] 装进 Coopanion 真机验证 + 发版（npm + GitHub Release + `[sync]`）

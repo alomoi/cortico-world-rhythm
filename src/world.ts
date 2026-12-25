@@ -75,6 +75,14 @@ import { loadSettings, parseDreamTypes, saveSettings, settingsPath, SETTINGS_DEF
 import { rhythmPanels } from './panel-model.ts';
 import { uiText, type LampInfo } from './ui-text.ts';
 import { formatClock, matchWindow, minutesOfDay, minutesUntilWindowEnd, parseWindowList, type ClockWindow } from './windows.ts';
+import {
+  isDeepSeekOffPeak,
+  loadThoughts,
+  parseHolidays,
+  parseThoughts,
+  saveThoughts,
+  thoughtsPath,
+} from './thoughts.ts';
 
 /** 唤醒事件的类型。 */
 export const NUDGE_TYPE = 'rhythm.nudge';
@@ -190,6 +198,12 @@ interface Limits {
   dreamDiary: string;
   knownChannelsOnly: boolean;
   onlyWhenIdle: boolean;
+  thoughtsEnabled: boolean;
+  thoughtChance: number;
+  thoughtsWindow: string;
+  thoughtsOffPeak: boolean;
+  thoughtsHolidays: string;
+  recordHint: boolean;
 }
 
 export class RhythmWorld implements World {
@@ -254,6 +268,8 @@ export class RhythmWorld implements World {
   private nudgePromise: Promise<void> | null = null;
   /** 文案文件的损坏只报一次，别每次提示都刷屏。 */
   private messagesWarned = false;
+  /** 念头清单的损坏也只报一次。 */
+  private thoughtsWarned = false;
   /** 诊断模式下的决策日志（最后 200 条，写进 diagnostics.json）。 */
   private debugLines: string[] = [];
   private lastDiagAt = 0;
@@ -274,6 +290,9 @@ export class RhythmWorld implements World {
       lastNudgeAt: null,
       lastOutcome: null,
       lastOutcomeAt: null,
+      lastThought: null,
+      lastThoughtAt: null,
+      lastThoughtOutcome: null,
       sleep: {
         nightKey: null,
         sleepHintSent: false,
@@ -350,6 +369,10 @@ export class RhythmWorld implements World {
         // 用户填过的数字搬进 maxRoundsBackup，关掉意愿时再填回去。
         // 类型词全删掉再保存 = 回到出厂那几种；与出厂完全相同时也存空串，免得把出厂文案写死进用户文件。
         if (typeof values.dreamTypes === 'string') values.dreamTypes = this.canonicalDreamTypes(values.dreamTypes);
+        if ('thoughtsHolidays' in patch && typeof values.thoughtsHolidays === 'string') {
+          const bad = parseHolidays(values.thoughtsHolidays).invalid;
+          if (bad.length) return { ok: false, problems: [`thoughtsHolidays 格式不对：${bad.join('、')}（要 YYYY-MM-DD）`] };
+        }
         const rounds = Math.floor(numberIn(values.maxRounds, 0, 0, Number.MAX_SAFE_INTEGER));
         if (values.willingnessEnabled === true) {
           if (rounds > 0) values.maxRoundsBackup = rounds;
@@ -419,6 +442,12 @@ export class RhythmWorld implements World {
           if (bad.length > 0) problems.push(`${kind}: ${bad.join('，')}`);
           else texts[kind] = value.trim();
         }
+        let record: string | undefined;
+        if (typeof patch.record === 'string') {
+          const bad = checkWillingLine(patch.record);
+          if (bad.length > 0) problems.push(`record: ${bad.join('，')}`);
+          else record = patch.record.trim();
+        }
         let willing: string[] | undefined;
         if (Array.isArray(patch.willing)) {
           const lines = patch.willing.filter((value): value is string => typeof value === 'string');
@@ -429,11 +458,11 @@ export class RhythmWorld implements World {
           if (problems.length === 0) willing = lines.map((line) => line.trim());
         }
         if (problems.length > 0) return { ok: false, problems };
-        if (Object.keys(texts).length === 0 && !willing) return { ok: false, problems: ['没有要存的文案'] };
-        const failed = saveTexts(messagesPath(this.opts.dataDir), language, { texts, willing });
+        if (Object.keys(texts).length === 0 && !willing && record === undefined) return { ok: false, problems: ['没有要存的文案'] };
+        const failed = saveTexts(messagesPath(this.opts.dataDir), language, { texts, willing, ...(record !== undefined ? { record } : {}) });
         if (failed.length > 0) return { ok: false, problems: failed };
         this.warnMessageProblems();
-        this.host?.log.info('作息:文案已改', { language, kinds: Object.keys(texts), willing: willing?.length ?? 0 });
+        this.host?.log.info('作息:文案已改', { language, kinds: Object.keys(texts), willing: willing?.length ?? 0, record: record !== undefined });
         return { ok: true };
       }
       case 'text.reset': {
@@ -442,11 +471,20 @@ export class RhythmWorld implements World {
         const factory = DEFAULT_MESSAGES[language];
         const texts: Partial<Record<HintKind, string>> = {};
         for (const kind of HINT_KINDS) texts[kind] = factory[kind];
-        const failed = saveTexts(messagesPath(this.opts.dataDir), language, { texts, willing: [...factory.willing] });
+        const failed = saveTexts(messagesPath(this.opts.dataDir), language, { texts, willing: [...factory.willing], record: factory.record });
         if (failed.length > 0) return { ok: false, problems: failed };
         this.warnMessageProblems();
         this.host?.log.info('作息:文案已恢复默认', { language });
         return { ok: true };
+      }
+      case 'thoughts.save': {
+        // 念头清单：一行一条；空行忽略、去重；超量/超长拒收。
+        const { items, problems } = parseThoughts(args[0]);
+        if (problems.length > 0) return { ok: false, problems };
+        const failed = saveThoughts(thoughtsPath(this.opts.dataDir), items);
+        if (failed.length > 0) return { ok: false, problems: failed };
+        this.host?.log.info('作息:念头清单已保存', { count: items.length });
+        return { ok: true, count: items.length };
       }
       case 'nudge.now': {
         // 手动试一次：走和定时唤醒同一条路；影子模式下照样只写日志不投递。
@@ -498,6 +536,7 @@ export class RhythmWorld implements World {
         wake: current.wake,
         woken: current.woken,
         dream: current.dream,
+        record: current.record,
       },
       willing: [...current.willing],
       defaults: {
@@ -506,6 +545,7 @@ export class RhythmWorld implements World {
         wake: factory.wake,
         woken: factory.woken,
         dream: factory.dream,
+        record: factory.record,
       },
       defaultWilling: [...factory.willing],
       placeholders: ['{at}', '{by}', '{count}', '{type}', '{date}', '{diary}'],
@@ -554,12 +594,14 @@ export class RhythmWorld implements World {
         settings: settingsPath(this.opts.dataDir),
         channels: channelsPath(this.opts.dataDir),
         messages: messagesPath(this.opts.dataDir),
+        thoughts: thoughtsPath(this.opts.dataDir),
         status: join(dir, 'status.json'),
         diagnostics: join(dir, 'diagnostics.json'),
       },
       channels: this.channelsTable.channels,
       recentSenders: this.recentSenders(),
       messages: this.messageSnapshot(),
+      thoughts: { items: this.readThoughts().items },
       status: this.statusPayload(),
       presence: this.presenceCache
         ? {
@@ -1091,7 +1133,7 @@ export class RhythmWorld implements World {
       wakeHint: s.wakeHint !== false,
       wakeGapMinutes: Math.floor(numberIn(s.wakeGapMinutes, 30, 1, 240)),
       wakeHintSeconds: Math.floor(numberIn(s.wakeHintSeconds, DEFAULT_WAKE_HINT_SECONDS, ...SETTINGS_RANGES.wakeHintSeconds)),
-      verifySpeakReceipts: this.adv('verifySpeakReceipts', true) !== false,
+      verifySpeakReceipts: this.adv('verifySpeakReceipts', false) === true,
       dryRun: this.adv('dryRun', false) === true,
       contextAware: s.contextAware !== false,
       contextQuotes: s.contextQuotes !== false,
@@ -1108,6 +1150,12 @@ export class RhythmWorld implements World {
       dreamDiary: typeof s.dreamDiary === 'string' ? s.dreamDiary.trim() : 'workspace/partner/dreams.md',
       knownChannelsOnly: this.adv('knownChannelsOnly', false) === true,
       onlyWhenIdle: s.onlyWhenIdle !== false,
+      thoughtsEnabled: s.thoughtsEnabled === true,
+      thoughtChance: numberIn(s.thoughtChance, 0.5, 0, 1),
+      thoughtsWindow: typeof s.thoughtsWindow === 'string' ? s.thoughtsWindow : '',
+      thoughtsOffPeak: s.thoughtsOffPeak === true,
+      thoughtsHolidays: typeof s.thoughtsHolidays === 'string' ? s.thoughtsHolidays : '',
+      recordHint: s.recordHint === true,
     };
   }
 
@@ -1124,7 +1172,7 @@ export class RhythmWorld implements World {
   private advancedSnapshot(): Record<string, unknown> {
     return {
       dryRun: this.adv('dryRun', false),
-      verifySpeakReceipts: this.adv('verifySpeakReceipts', true),
+      verifySpeakReceipts: this.adv('verifySpeakReceipts', false),
       speakTools: this.adv('speakTools', ''),
       speakIgnore: this.adv('speakIgnore', ''),
       speakMatchAnywhere: this.adv('speakMatchAnywhere', false),
@@ -1777,6 +1825,63 @@ export class RhythmWorld implements World {
 
   // ── 提示 ────────────────────────────────────────────────────────────────
 
+  /** 念头清单（每次现读，允许热改；缺文件时建空表）。 */
+  private readThoughts(): { items: string[]; problems: string[] } {
+    const loaded = loadThoughts(thoughtsPath(this.opts.dataDir));
+    if (loaded.problems.length && !this.thoughtsWarned) {
+      this.thoughtsWarned = true;
+      this.host?.log.warn('作息:念头清单有问题，先按空的用', { problems: loaded.problems });
+    }
+    return loaded;
+  }
+
+  /** 念头在这个时刻生不生效：按 DeepSeek 谷时，或自定义时段（留空 = 全天）。 */
+  private thoughtWindowAllows(now: number, limits: Limits): boolean {
+    if (limits.thoughtsOffPeak) {
+      const holidays = parseHolidays(limits.thoughtsHolidays).days;
+      return isDeepSeekOffPeak(now, holidays);
+    }
+    if (!limits.thoughtsWindow.trim()) return true;
+    const parsed = parseWindowList(limits.thoughtsWindow);
+    if (parsed.errors.length || parsed.windows.length === 0) return false;
+    return matchWindow(minutesOfDay(now, this.opts.timezone), parsed.windows) !== null;
+  }
+
+  /**
+   * 掷一次念头。`commit` = 真实唤醒（写 state）；影子模式传 false，只看会抽到什么、不消耗。
+   * 只有 picked / skipped 算掷过；disabled / empty / out-of-window 不掷骰。
+   */
+  private pickThought(now: number, commit: boolean): {
+    text: string | null;
+    outcome: 'disabled' | 'empty' | 'out-of-window' | 'skipped' | 'picked';
+    chance: number;
+  } {
+    const limits = this.limits();
+    if (!limits.thoughtsEnabled) return { text: null, outcome: 'disabled', chance: limits.thoughtChance };
+    const { items } = this.readThoughts();
+    if (items.length === 0) return { text: null, outcome: 'empty', chance: limits.thoughtChance };
+    if (!this.thoughtWindowAllows(now, limits)) return { text: null, outcome: 'out-of-window', chance: limits.thoughtChance };
+    const random = this.opts.random ?? Math.random;
+    let picked: string | null = null;
+    if (limits.thoughtChance > 0) {
+      const roll = random();
+      if (roll < limits.thoughtChance) {
+        const last = this.state.lastThought;
+        let candidates = items.filter((line) => line !== last);
+        if (candidates.length === 0) candidates = items;
+        const index = Math.min(candidates.length - 1, Math.max(0, Math.floor(random() * candidates.length)));
+        picked = candidates[index] ?? null;
+      }
+    }
+    const outcome = picked ? 'picked' : 'skipped';
+    if (commit) {
+      this.state.lastThoughtOutcome = outcome;
+      this.state.lastThoughtAt = new Date(now).toISOString();
+      if (picked) this.state.lastThought = picked;
+    }
+    return { text: picked, outcome, chance: limits.thoughtChance };
+  }
+
   /** 读一次文案文件（允许热改；坏了就退回默认并只报一次）。 */
   private readMessages(): ReturnType<typeof loadMessages>['messages'] {
     const { messages, problems } = loadMessages(messagesPath(this.opts.dataDir));
@@ -2068,7 +2173,8 @@ export class RhythmWorld implements World {
     const again = this.rounds > 0;
     this.settleAttempt();
     // 先拼正文（此刻的轮次是「这一次」），再自增
-    const text = this.composeNudge(now, latest, this.rounds + 1, presence);
+    const thought = this.pickThought(now, true);
+    const text = this.composeNudge(now, latest, this.rounds + 1, presence, thought.text);
     this.rounds += 1;
     this.attempt = { at: now, spoke: false, replied: false, calls: [] };
     this.lastNudgeAt = now;
@@ -2089,6 +2195,10 @@ export class RhythmWorld implements World {
       phase: this.phaseState,
       lastActivityType: latest.type,
     });
+    if (thought.outcome === 'picked' || thought.outcome === 'skipped' || thought.outcome === 'out-of-window') {
+      host.log.info('作息:念头', { outcome: thought.outcome, chance: thought.chance });
+      this.diag('念头', { outcome: thought.outcome, chance: thought.chance, text: thought.text });
+    }
     host.pushDeferred({
       type: NUDGE_TYPE,
       origin: 'internal',
@@ -2107,13 +2217,14 @@ export class RhythmWorld implements World {
     if (!host) return;
     const limits = this.limits();
     const due = this.dueAt(limits);
+    const thought = this.pickThought(now, false);
     host.log.info('作息:[影子] 会唤醒', {
       round: this.rounds + 1,
       quietMinutes: Math.max(1, Math.round((now - this.lastActivitySeen) / 60_000)),
       nudgesToday: this.state.nudgesToday,
       shadow: true,
       dueAt: due === null ? null : new Date(due).toISOString(),
-      text: this.composeNudge(now, latest, this.rounds + 1, presence),
+      text: this.composeNudge(now, latest, this.rounds + 1, presence, thought.text),
     });
     this.writeStatus();
   }
@@ -2150,7 +2261,7 @@ export class RhythmWorld implements World {
    * 拼出唤醒正文：默认只给事实；只有在「上下文可能丢了」（交接后、或安静超过阈值）且允许时，
    * 才带一两句净化过的原话引用。
    */
-  private composeNudge(now: number, latest: { at: number; type: string }, round: number, presence?: Presence): string {
+  private composeNudge(now: number, latest: { at: number; type: string }, round: number, presence?: Presence, thought?: string | null): string {
     const limits = this.limits();
     const language = this.opts.language();
     const quietMinutes = Math.max(1, Math.round((now - this.lastActivitySeen) / 60_000));
@@ -2302,6 +2413,12 @@ export class RhythmWorld implements World {
       }
     }
 
+    let recordHint: string | undefined;
+    if (limits.recordHint) {
+      const record = this.readMessages()[language].record;
+      if (typeof record === 'string' && record.trim()) recordHint = record.trim();
+    }
+
     return nudgeText(language, {
       at: this.stamp(now),
       quietMinutes,
@@ -2316,6 +2433,8 @@ export class RhythmWorld implements World {
       exchange,
       exchangeBare,
       quoteSelf,
+      thought: thought ?? undefined,
+      recordHint,
     });
   }
 
@@ -2429,6 +2548,9 @@ export class RhythmWorld implements World {
       sleep: this.state.sleep,
       lastDream: this.state.lastDream,
       lastSaid: this.state.lastSaid,
+      lastThought: this.state.lastThought,
+      lastThoughtAt: this.state.lastThoughtAt,
+      lastThoughtOutcome: this.state.lastThoughtOutcome,
     });
     if (error) this.host?.log.warn('作息:状态写不进去', { error });
     this.writeStatus();
@@ -2549,6 +2671,12 @@ export class RhythmWorld implements World {
         idleSeconds: this.presenceCache.presence.idleSeconds,
         supported: this.presenceSupported(),
       } : null,
+      thoughts: {
+        enabled: limits.thoughtsEnabled,
+        last: this.state.lastThought,
+        lastAt: this.state.lastThoughtAt,
+        outcome: this.state.lastThoughtOutcome,
+      },
       dream: {
         enabled: limits.dreamEnabled,
         // not-slept = 今晚还没上床；none = 睡了但没做梦；其余是梦的类型（`快乐的` 这种）

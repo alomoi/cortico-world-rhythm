@@ -77,6 +77,18 @@ export interface RhythmSettings {
   /** 主循环忙时先不叫醒。 */
   dreamDiary: string;
   onlyWhenIdle: boolean;
+  /** 搭话唤醒时按概率附一句用户写的念头。默认关。 */
+  thoughtsEnabled: boolean;
+  /** 念头概率（0–1）；掷不中就轮空（这一次不带念头）。 */
+  thoughtChance: number;
+  /** 念头自定义生效时段（HH:MM-HH:MM，可逗号写多段；留空 = 全天）。 */
+  thoughtsWindow: string;
+  /** 按 DeepSeek 谷时判定念头时段（勾上后忽略 thoughtsWindow）。 */
+  thoughtsOffPeak: boolean;
+  /** 法定节假日日期表（YYYY-MM-DD，逗号分隔）；DeepSeek 谷时判定用。 */
+  thoughtsHolidays: string;
+  /** 搭话唤醒第一句后面加一句记日志提醒。默认关。 */
+  recordHint: boolean;
 }
 
 /** 默认值。缺任何一个键，面板与解析都会读到 undefined，所以这里必须齐。 */
@@ -113,6 +125,12 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
   dreamTypes: '',
   dreamDiary: 'partner/dreams.md',
   onlyWhenIdle: true,
+  thoughtsEnabled: false,
+  thoughtChance: 0.5,
+  thoughtsWindow: '',
+  thoughtsOffPeak: false,
+  thoughtsHolidays: '',
+  recordHint: false,
 };
 
 /** 数值键的取值范围：面板与引擎共用这一份，避免「填了 5、实际按 10 跑」这种静默夹取。 */
@@ -121,6 +139,7 @@ export const SETTINGS_RANGES = {
   wakeHintSeconds: [10, 300],
   dreamAfterMinutes: [10, 720],
   dreamMaxPerNight: [1, 3],
+  thoughtChance: [0, 1],
 } as const;
 
 const NOTE =
@@ -161,11 +180,13 @@ const NUMBER_KEYS = new Set<keyof RhythmSettings>([
   'willingnessMaxMinutes', 'skipChance', 'bedtimeGraceMinutes', 'sleepJitterMinutes', 'wakeGapMinutes',
   'wakeHintSeconds', 'contextStaleMinutes', 'awayIdleMinutes',
   'dreamChance', 'dreamAfterMinutes', 'dreamMaxPerNight',
+  'thoughtChance',
 ]);
 const BOOLEAN_KEYS = new Set<keyof RhythmSettings>([
   'willingnessEnabled', 'willingnessHint', 'sleepHint', 'wakeHint',
   'contextAware', 'contextQuotes', 'awayDetection',
   'pauseWhenLocked', 'awayHint', 'awayIdleProbe', 'dreamEnabled', 'onlyWhenIdle',
+  'thoughtsEnabled', 'thoughtsOffPeak', 'recordHint',
 ]);
 
 /** 文本键的上限：够写多个渠道别名，又不至于把整段提示词塞进来。 */
@@ -174,6 +195,8 @@ const TEXT_LIMIT: Partial<Record<keyof RhythmSettings, number>> = {
   restWindows: 200,
   dreamDiary: 200,
   dreamTypes: 320,
+  thoughtsWindow: 120,
+  thoughtsHolidays: 600,
 };
 
 function pickOne(key: keyof RhythmSettings, value: unknown): { ok: boolean; value?: unknown } {

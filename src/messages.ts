@@ -23,8 +23,8 @@ export interface RhythmMessages {
   version: 1;
   /** 给用户看的说明：升级只补缺失键，不覆盖已有内容；删掉文件会重建。 */
   _note: string;
-  zh: Record<HintKind, string> & { dreamTypes: string[]; willing: string[] };
-  en: Record<HintKind, string> & { dreamTypes: string[]; willing: string[] };
+  zh: Record<HintKind, string> & { dreamTypes: string[]; willing: string[]; record: string };
+  en: Record<HintKind, string> & { dreamTypes: string[]; willing: string[]; record: string };
 }
 
 /** 内置默认值：文件缺失时写到磁盘，也是文件损坏时的兜底。 */
@@ -32,7 +32,7 @@ export const DEFAULT_MESSAGES: RhythmMessages = {
   version: 1,
   _note: '本文件可以自由修改。升级时只会补上缺失的键，不会覆盖你已经改过的内容；删掉本文件会按当前版本重新生成默认内容。',
   zh: {
-    bedtime: '[{at}] [作息] 你的眼皮越来越重，该准备睡觉了。\n想说话就用你平时的方式道个晚安，想做事就用工具，不想就结束这一轮。',
+    bedtime: '[{at}] [作息] 你的眼皮越来越重，该准备睡觉了，想想今天有没有值得记的事还没记。\n想说话就用你平时的方式道个晚安，想做事就用工具，不想就结束这一轮。',
     sleep: '[{at}] [作息] 一阵强烈的睡意袭来，你睡着了。\n用一个能让你躺下的动作（比如睡眠）躺好，做完就结束这一轮。',
     wake: '[{at}] [作息] 你伸了个懒腰，在睡眠中醒来，新的一天开始了。\n想说话就用你平时的方式打个招呼；不想说话，就用一个能让你站起来的动作（比如站立）起身。\n不管选哪种，做完就结束这一轮。',
     woken: '[{at}] [作息] 你刚才在睡觉，{by}把你吵醒了（今夜第 {count} 次）。要不要带点起床气，你自己决定；不想理就结束这一轮。',
@@ -44,9 +44,10 @@ export const DEFAULT_MESSAGES: RhythmMessages = {
       '你连续三次主动搭话都没人回复，你有点寂寞。',
       '你连续好多次主动搭话都没人回复，你有些失落。',
     ],
+    record: '眼前有要记的就顺手记两句。',
   },
   en: {
-    bedtime: '[{at}] [rhythm] Your eyelids are getting heavy; it is time to get ready for bed.\nSay goodnight in your usual way if you want to talk, do something with your tools, or just end this turn.',
+    bedtime: '[{at}] [rhythm] Your eyelids are getting heavy; it is time to get ready for bed. Think about whether there is anything from today worth noting that you have not written down yet.\nSay goodnight in your usual way if you want to talk, do something with your tools, or just end this turn.',
     sleep: '[{at}] [rhythm] A wave of sleepiness washes over you; you fall asleep.\nLie down with an action that lets you sleep, then end this turn.',
     wake: '[{at}] [rhythm] You stretch and wake up from sleep; a new day begins.\nIf you want to talk, say hello in your usual way; if not, get up with an action that lets you stand.\nEither way, end this turn when you are done.',
     woken: '[{at}] [rhythm] You were asleep and {by} woke you up (wake-up #{count} tonight). Being a little grumpy about it is up to you; ignore it and end the turn if you would rather not.',
@@ -58,6 +59,7 @@ export const DEFAULT_MESSAGES: RhythmMessages = {
       'You reached out three times in a row and nobody replied; you feel a little lonely.',
       'You have reached out many times and nobody replied; you feel a bit down.',
     ],
+    record: 'If anything is worth noting, jot it down while it is fresh.',
   },
 };
 
@@ -76,10 +78,16 @@ const LEGACY_DEFAULTS: Record<MessageLanguage, Partial<Record<HintKind, readonly
     sleep: [
       '[{at}] [作息] 你的眼皮越来越重，到睡觉的时间了。\n想说话就用你平时的方式道个晚安；不想说话，就用一个能让你躺下的动作（比如睡眠）躺好。\n不管选哪种，做完就结束这一轮。',
     ],
+    bedtime: [
+      '[{at}] [作息] 你的眼皮越来越重，该准备睡觉了。\n想说话就用你平时的方式道个晚安，想做事就用工具，不想就结束这一轮。',
+    ],
   },
   en: {
     sleep: [
       '[{at}] [rhythm] Your eyelids are getting heavy; it is time to sleep.\nIf you want to talk, say goodnight in your usual way; if not, lie down with an action that lets you sleep.\nEither way, end this turn when you are done.',
+    ],
+    bedtime: [
+      '[{at}] [rhythm] Your eyelids are getting heavy; it is time to get ready for bed.\nSay goodnight in your usual way if you want to talk, do something with your tools, or just end this turn.',
     ],
   },
 };
@@ -171,6 +179,11 @@ function normalize(raw: unknown): { messages: RhythmMessages; problems: string[]
       if (!isText(value)) problems.push(`${language}.${kind} must be a non-empty string`);
       else if (isLegacyDefault(language, kind, value)) out[language][kind] = DEFAULT_MESSAGES[language][kind];
       else out[language][kind] = dropLegacyUser(language, value);
+    }
+    const record = (table as Record<string, unknown>).record;
+    if (record !== undefined) {
+      if (!isText(record)) problems.push(`${language}.record must be a non-empty string`);
+      else out[language].record = dropLegacyUser(language, record);
     }
     const types = (table as Record<string, unknown>).dreamTypes;
     if (Array.isArray(types) && types.every(isText)) out[language].dreamTypes = types.map((word) => dropLegacyUser(language, word));
@@ -267,6 +280,8 @@ export const MESSAGE_WILLING_LIMIT = 300;
 export interface MessagePatch {
   texts?: Partial<Record<HintKind, string>>;
   willing?: string[];
+  /** 搭话唤醒时接在第一句后面的记日志提醒（可改；不走 {at} 占位符）。 */
+  record?: string;
 }
 
 /**
@@ -334,6 +349,7 @@ export function saveTexts(file: string, language: MessageLanguage, patch: Messag
     if (typeof value === 'string') table[kind] = value.trim();
   }
   if (patch.willing) table.willing = patch.willing.map((line) => line.trim());
+  if (typeof patch.record === 'string') table.record = patch.record.trim();
   bag.version = 1;
   bag._note = DEFAULT_MESSAGES._note;
   bag[language] = table;

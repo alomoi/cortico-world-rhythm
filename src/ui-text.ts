@@ -81,6 +81,18 @@ export interface RhythmUi {
   activityIgnoreDescription: string;
   onlyWhenIdleTitle: string;
   onlyWhenIdleDescription: string;
+  recordHintTitle: string;
+  recordHintDescription: string;
+  thoughtsEnabledTitle: string;
+  thoughtsEnabledDescription: string;
+  thoughtChanceTitle: string;
+  thoughtChanceDescription: string;
+  thoughtsWindowTitle: string;
+  thoughtsWindowDescription: string;
+  thoughtsOffPeakTitle: string;
+  thoughtsOffPeakDescription: string;
+  thoughtsHolidaysTitle: string;
+  thoughtsHolidaysDescription: string;
   /** 状态灯的名字（悬停标题）。 */
   lampLabel: string;
   /** 「搭话」工具名单的标题与说明（退避只数这些）。 */
@@ -184,6 +196,18 @@ const zh: RhythmUi = {
   activityIgnoreDescription: '逗号分隔，可写多个；以 * 结尾表示前缀匹配（例如 qq.system*）。一般留空即可。',
   onlyWhenIdleTitle: '只在桌宠空闲时唤醒',
   onlyWhenIdleDescription: '桌宠正在跑模型或执行工具时先不唤醒，等这一轮结束。默认打开，避免打断桌宠手上的事。',
+  recordHintTitle: '搭话时顺带提醒记日志',
+  recordHintDescription: '打开后，每次「搭话唤醒」的第一句后面会接一句记日志的提醒（句子在「作息提示」页可改）。只提醒、不强迫；默认关。',
+  thoughtsEnabledTitle: '启用念头',
+  thoughtsEnabledDescription: '搭话唤醒时按概率随手带一句你写在念头清单里的小主意。默认关；关掉时正文一个字都不变。',
+  thoughtChanceTitle: '念头概率',
+  thoughtChanceDescription: '每次搭话唤醒掷一次（0–1，缺省 0.5）：掷中就从清单里抽一条；没掷中就是轮空，这一次不带念头。',
+  thoughtsWindowTitle: '念头生效时段（自定义）',
+  thoughtsWindowDescription: '格式 HH:MM-HH:MM，可逗号写多段、可跨午夜（如 22:00-02:00）；留空 = 全天。勾选「按 DeepSeek 谷时」后这一项灰掉、不生效。',
+  thoughtsOffPeakTitle: '按 DeepSeek 谷时',
+  thoughtsOffPeakDescription: '只在 DeepSeek 谷时带念头。峰时 = UTC 周一至周五 01:00–04:00、06:00–10:00（北京时间 09:00–12:00、14:00–18:00）；周末和下面表格里的节假日全天算谷时。勾上后忽略上面的自定义时段。',
+  thoughtsHolidaysTitle: '法定节假日日期',
+  thoughtsHolidaysDescription: 'YYYY-MM-DD，逗号分隔；只在「按 DeepSeek 谷时」打开时生效。插件不联网，这串日期由你每年自己补。',
   lampLabel: '唤醒计时',
   speakToolsTitle: '哪些工具算「主动搭话」',
   speakToolsDescription: '额外认定为「搭话」的工具名，逗号分隔。一般不用填：插件推过用户消息时，它的说话工具（如 qq_send）会被自动认出来；命名不按约定的才需要手动补。',
@@ -192,7 +216,7 @@ const zh: RhythmUi = {
   speakAnywhereTitle: '宽松匹配工具名',
   speakAnywhereDescription: '打开后只要工具名里出现说话动词（send/say/reply…）就算搭话，不管前缀。能兜住 sendMsgToWechat 这种乱名，但误判率更高，默认关。',
   verifyReceiptsTitle: '核对发送回执',
-  verifyReceiptsDescription: '唤醒后如桌宠采用气泡以外其他通讯工具搭话，且该工具回执明确提示发送失败的，不计入搭话意愿递减计数。默认开。',
+  verifyReceiptsDescription: '唤醒后如桌宠采用气泡以外其他通讯工具搭话，且该工具回执明确提示发送失败的，不计入搭话意愿递减计数。做法是读 Core 的 session-main.jsonl（其格式没有对外承诺），所以默认关；只在愿意接受这个依赖时打开。',
   dryRunTitle: '影子模式（只算不发）',
   dryRunDescription: '打开后照常计算什么时候该叫、正文长什么样，但只写日志和状态文件，不投递任何事件。用来在真机上验证排程而不打扰桌宠。',
   awayDetectionTitle: '探测 ta 在不在电脑前',
@@ -301,6 +325,18 @@ const en: RhythmUi = {
   activityIgnoreDescription: 'Comma-separated; a trailing * matches a prefix (e.g. qq.system*). Usually leave empty.',
   onlyWhenIdleTitle: 'Only wake the bot while it is idle',
   onlyWhenIdleDescription: 'Skips the wake-up while the model or a tool is running, and waits for the turn to end. On by default so it never interrupts itself.',
+  recordHintTitle: 'Add a note-keeping reminder when reaching out',
+  recordHintDescription: 'When on, the first line of every chat wake-up is followed by a reminder to jot things down (editable on the Rhythm wording page). A reminder, not an order; off by default.',
+  thoughtsEnabledTitle: 'Enable thoughts',
+  thoughtsEnabledDescription: 'Attach a little whim from your thought list to a chat wake-up by chance. Off by default; while off, the message is unchanged.',
+  thoughtChanceTitle: 'Chance of a thought',
+  thoughtChanceDescription: 'Rolled once per chat wake-up (0-1, default 0.5): a hit picks one line from the list; a miss means no thought this time.',
+  thoughtsWindowTitle: 'Thought window (custom)',
+  thoughtsWindowDescription: 'HH:MM-HH:MM, comma-separated entries allowed, may wrap past midnight (e.g. 22:00-02:00). Empty means all day. Disabled while using DeepSeek off-peak hours.',
+  thoughtsOffPeakTitle: 'Use DeepSeek off-peak hours',
+  thoughtsOffPeakDescription: 'Only attach a thought during DeepSeek off-peak hours. Peak hours are UTC Mon-Fri 01:00-04:00 and 06:00-10:00 (Beijing 09:00-12:00, 14:00-18:00); weekends and the holiday dates below count as off-peak all day. Overrides the custom window above.',
+  thoughtsHolidaysTitle: 'Public holiday dates',
+  thoughtsHolidaysDescription: 'YYYY-MM-DD, comma separated; only used with DeepSeek off-peak hours. The plugin never goes online, so top up this list yourself each year.',
   lampLabel: 'Wake timer',
   speakToolsTitle: 'Which tools count as "reaching out"',
   speakToolsDescription: 'Extra tool names treated as reaching out, comma-separated. Usually empty: once a plugin has pushed a person-side event, its speak tools (e.g. qq_send) are recognised automatically. Add names only for plugins that do not follow the convention.',
@@ -309,7 +345,7 @@ const en: RhythmUi = {
   speakAnywhereTitle: 'Loose tool-name matching',
   speakAnywhereDescription: 'When on, any tool name containing a speech verb (send/say/reply…) counts, whatever its prefix. Catches names like sendMsgToWechat but misreads more often. Off by default.',
   verifyReceiptsTitle: 'Verify send receipts',
-  verifyReceiptsDescription: 'If the bot reaches out through a channel other than the bubble and that channel\'s receipt explicitly reports a send failure, the turn does not count towards the willingness slow-down. On by default.',
+  verifyReceiptsDescription: 'If the bot reaches out through a channel other than the bubble and that channel\'s receipt explicitly reports a send failure, the turn does not count towards the willingness slow-down. It reads Core\'s session-main.jsonl, a file format without any compatibility promise, so it is off by default; turn it on only if you accept that dependency.',
   dryRunTitle: 'Shadow mode (plan only)',
   dryRunDescription: 'Computes when it would wake and what it would say, but only writes logs and the status file - nothing is delivered. Use it to verify the schedule on the real machine without disturbing the pet.',
   awayDetectionTitle: 'Detect whether the person is at the computer',

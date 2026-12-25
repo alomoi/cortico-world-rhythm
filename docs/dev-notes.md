@@ -448,3 +448,21 @@ P7 时泛化到所有键）；新增键永远不覆盖已有值。
 - 下列情况才算「必须立刻发」：装不上 / 市场里看不到 / 数据写坏 / 安全问题。其余一律等；
 - 即便属于上面四条，也**先跟维护者说一声**，由他决定是立刻发还是等；
 - 发版前必须过一遍 `check.mjs` + `smoke.mjs`，并确认 `keywords` 里有 `cortico-world`（市场靠它检索）。
+
+## P10 实现笔记与 P8 默认关（2026-12-25）
+
+- **新文件 `src/thoughts.ts`**（唯一新增模块）：`thoughtsPath`、`loadThoughts`、`parseThoughts`、`saveThoughts`、`parseHolidays`、`isDeepSeekOffPeak`。
+  清单存在 `<dataDir>/rhythm/thoughts.json`（`{version:1,_note,items:[]}`；缺失时首次读建空表，永不覆盖）；上限 50 条、每条 80 字；空行忽略、去重；面板保存超限整份拒收，手改文件读到时只丢坏条目并报一次 warn。
+  谷时判定按官方（2026-12-25 查）：峰时 = UTC 周一至周五 `[1,4) ∪ [6,10)` 小时；周末与 `thoughtsHolidays` 里按**北京日期**（now+8h）比对的节假日全天谷时。不联网。
+- **`src/world.ts`**：`Limits` 加 `thoughtsEnabled / thoughtChance / thoughtsWindow / thoughtsOffPeak / thoughtsHolidays / recordHint`；`pickThought(now, commit)` 只在 `nudge()`（真实，commit=true）和 `shadowNudge()`（commit=false，不写 state）里调，**睡眠/醒来/被吵醒/做梦提示一律不调**。
+  只有 picked / skipped 算掷过：`thoughtChance<=0` 不掷骰直接 skipped；否则 `random() < chance` 才抽，抽时再调一次 `random()` 选下标（候选先排除 `state.lastThought`，只剩一条则允许重复）；`disabled / empty / out-of-window` 不掷骰、不写 state。`dryRun` 不落 `lastThought`。
+  `thoughtWindowAllows`：`thoughtsOffPeak` 为真时忽略 `thoughtsWindow`；否则空串=全天，否则 `parseWindowList`（格式坏 → 当不在时段，不抛）。
+  `composeNudge(now, latest, round, presence?, thought?)` 把 thought 与（recordHint 开启时）`messages[lang].record` 交给 `nudgeText`。
+  `panelInvoke`：`thoughts.save`（校验后写 thoughts.json）；`save` 对 `thoughtsHolidays` 校验（格式错整份拒收并报 `thoughtsHolidays ...`）；`text.save` 收 `record`（用 `checkWillingLine` 校验：非空、≤300）；`text.reset` 一并重置 record。
+  `panelSnapshot` 加 `thoughts: { items }` 与 `paths.thoughts`；`messageSnapshot.texts/defaults` 加 `record`；`status.json` 加 `thoughts: { enabled, last, lastAt, outcome }`；state 落盘加 `lastThought / lastThoughtAt / lastThoughtOutcome`。
+- **`src/model-text.ts`**：`NudgeLine` 加 `thought?`、`recordHint?`。行序 = 开场（可带提醒）→ 事实（channelHint / away / unanswered）→ 引用 → 念头（单独一行，无标签）→ 收尾。超 440 字按 引用 → 念头 → 事实 丢（原实现是 `optional.pop()`，现在拆成 facts/quotes/thought 三个容器，行为对旧用例保持一致）。中文提醒直接接在第一句后，英文补一个空格；`quietOnly` 开场同样接。
+- **`src/messages.ts`**：`record` 新键（zh `眼前有要记的就顺手记两句。` / en `If anything is worth noting, jot it down while it is fresh.`）；`bedtime` 默认改为带「想想今天有没有值得记的事还没记」；旧 `bedtime` 默认整句进 `LEGACY_DEFAULTS`（一字未改的旧安装自动升级，改过的保留）；`MessagePatch` 加 `record`；`saveTexts` 写 record。
+- **`src/panel-model.ts` / `src/ui-text.ts` / `src/webui/client.js`**：新页签「念头」（第 8 页，顺序 state,nudge,sleep,dream,**thoughts**,away,channels,text，主人指定在 做梦 后、场景感知 前）；字段 `thoughtsEnabled / thoughtChance / thoughtsWindow / thoughtsOffPeak / thoughtsHolidays`；`recordHint` 放「基础作息」页 `onlyWhenIdle` 之前（保持空闲门控在最底）。`client.js` 的 `mountForm` 之前只给 `maxRounds` 做了特例灰显，这次补了通用的 `disabledWhen`（读 readers 现值的 `isOn`，设 `control.disabled` 与 `row-off` 类）；`mountForm` 的卡片标题改为 `options.title ?? panel.title`，`mountChannels` 显式传自己的 `quoteSection`。`mountThoughts` = 设置卡片 + 下方念头清单卡片（`ui.textarea` 一行一条，单独「保存念头清单」按钮调 `thoughts.save`）。「作息提示」页 `TEXT_KINDS` 加 `record`（校验上限用 `limits.willing`=300）。
+- **P8**：`src/config.ts` 的 `verifySpeakReceipts` 默认 `true` → `false`；`src/world.ts` 两处 `adv('verifySpeakReceipts', true)` 兜底改 `false`（1100/1136 与 1175 附近）；`src/ui-text.ts` 说明写明「读 Core session-main.jsonl、格式无承诺、默认关」；`scripts/smoke.mjs` 回执用例显式 `verifySpeakReceipts: true`，默认断言改 false，并加 spy 断言关掉时 `receiptStatusFor` 调用 0 次。
+- **测试**：`scripts/smoke.mjs` 新增大节「念头」「记日志提醒」「回执默认关」共 ~85 条（含假 DOM 的 thoughts 页灰显/保存、跨午夜窗口、DeepSeek 峰谷边界 01:00/03:59/04:00/06:00/10:00/周末/假日、单条不重复、超长丢引用/丢念头、旧 bedtime 迁移）。全量 744 条全绿（`check.mjs` PASS, `smoke.mjs` PASS）。
+- 写盘审计补充：`src/thoughts.ts` 是新的写盘点（`thoughts.json`，首次读与 `thoughts.save`），仅写 `<dataDir>/rhythm/`；不新增网络与子进程。

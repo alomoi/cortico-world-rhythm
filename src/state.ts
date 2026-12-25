@@ -39,6 +39,12 @@ export interface RhythmState {
    * 重启后事件库里翻不到，叫醒正文就会退回更早的一句话。
    */
   lastSaid: { at: number; text: string; channel: string } | null;
+  /** 上一次抽中的念头原文（避免连续两次抽到同一条）。 */
+  lastThought: string | null;
+  /** 上一次念头抽签的时刻（ISO）。 */
+  lastThoughtAt: string | null;
+  /** 上一次念头抽签的结果。 */
+  lastThoughtOutcome: 'picked' | 'skipped' | null;
 }
 
 /** 一夜的睡眠会话。`nightKey` 是睡眠时段开始那天的日期。 */
@@ -113,6 +119,9 @@ function emptyState(dayKey: string): RhythmState {
     sleep: emptySleep(),
     lastDream: null,
     lastSaid: null,
+    lastThought: null,
+    lastThoughtAt: null,
+    lastThoughtOutcome: null,
   };
 }
 
@@ -208,6 +217,9 @@ export function loadState(file: string, dayKey: string): { state: RhythmState; e
     sleep: sleepOf(bag.sleep),
     lastDream: dreamPlanOf(bag.lastDream),
     lastSaid: lastSaidOf(bag.lastSaid),
+    lastThought: typeof bag.lastThought === 'string' && bag.lastThought.trim() ? bag.lastThought : null,
+    lastThoughtAt: isoOf(bag.lastThoughtAt),
+    lastThoughtOutcome: bag.lastThoughtOutcome === 'picked' || bag.lastThoughtOutcome === 'skipped' ? bag.lastThoughtOutcome : null,
   };
   if (state.dayKey !== dayKey) {
     state.dayKey = dayKey;

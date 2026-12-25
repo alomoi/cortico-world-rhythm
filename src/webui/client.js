@@ -6,7 +6,7 @@
  *
  *   文案表     ZH / EN —— 按页面分组，同一页的句子写在一起
  *   小工具     hintLine / panelMount / clock
- *   表单骨架   mountForm —— 唤醒 / 睡觉 / 做梦 / 场景感知 / 高级，外加「要不要引用」
+ *   表单骨架   mountForm —— 唤醒 / 睡觉 / 做梦 / 念头 / 场景感知，外加「要不要引用」
  *   状态页     mountState + nowText / willingText / presenceText / dreamText
  *   对话线索页 mountChannels —— 上面「要不要引用」，下面三格渠道表
  *   文案页     mountText —— 只说文件在哪儿、怎么改
@@ -101,6 +101,13 @@ const ZH = {
   channelsSave: '保存渠道表',
   channelsBad: '渠道表没保存：',
   channelsPath: '渠道表存在',
+  // 念头页
+  thoughtsListTitle: '念头清单',
+  thoughtsListDesc: '这些小念头只跟着「搭话唤醒」走：抽中一条就原样放在收尾句前面。一行一条，最多 50 条、每条 80 字；留空 = 不抽。',
+  thoughtsPlaceholder: '或许可以去B站逛逛。\n或许可以画幅画。',
+  thoughtsSave: '保存念头清单',
+  thoughtsSaved: '存好了，下一次搭话唤醒就能抽到。',
+  thoughtsSaveFailed: '没存，先改这几处：',
   // 文案页
   textTitle: '作息提示',
   textIntro: [
@@ -121,13 +128,14 @@ const ZH = {
   textFieldWake: '该醒了',
   textFieldWoken: '被吵醒',
   textFieldDream: '做梦',
+  textFieldRecord: '搭话时提醒记日志',
   textWillingLabel: '搭话意愿的四句（按没人回复的次数依次用；不要占位符）',
   textWillingPrefix: '第 ',
   textSave: '保存文案',
   textSaved: '存好了，下一次发提示词就用新的。',
   textSaveFailed: '没存，先改这几处：',
   textReset: '恢复默认文案',
-  textResetAsk: '把这五条提示词和四句意愿换回出厂那份？你改过的会丢。',
+  textResetAsk: '把提示词、记日志提醒和四句意愿换回出厂那份？你改过的会丢。',
   textResetDone: '已恢复出厂文案。',
   textEmpty: '这一条不能是空的。',
   // 高级页
@@ -216,6 +224,12 @@ const EN = {
   channelsSave: 'Save the channel table',
   channelsBad: 'The channel table was not saved: ',
   channelsPath: 'The table lives in',
+  thoughtsListTitle: 'Thought list',
+  thoughtsListDesc: 'These little thoughts ride only on chat wake-ups: a hit is placed as-is right before the closing line. One per line, up to 50 entries of 80 characters; empty means none.',
+  thoughtsPlaceholder: 'Perhaps drop by that site for a bit.\nPerhaps draw something.',
+  thoughtsSave: 'Save the thought list',
+  thoughtsSaved: 'Saved; the next chat wake-up can draw from it.',
+  thoughtsSaveFailed: 'Not saved; fix these first:',
   textTitle: 'Rhythm wording',
   textIntro: [
     'The wording rhythm gives the pet. Edit it freely, but leave it room to choose instead of writing orders.',
@@ -235,13 +249,14 @@ const EN = {
   textFieldWake: 'Waking up',
   textFieldWoken: 'Woken up',
   textFieldDream: 'Dream',
+  textFieldRecord: 'Note-keeping reminder on chat wake-ups',
   textWillingLabel: 'The four willingness lines (used in order by how many times nobody replied; no placeholders here)',
   textWillingPrefix: 'Line ',
   textSave: 'Save wording',
   textSaved: 'Saved; the next hint uses it.',
   textSaveFailed: 'Not saved; fix these first:',
   textReset: 'Reset the wording',
-  textResetAsk: 'Put the five hints and the four willingness lines back to factory? Your edits will be lost.',
+  textResetAsk: 'Put the hints, the note-keeping reminder and the four willingness lines back to factory? Your edits will be lost.',
   textResetDone: 'Wording reset to factory.',
   textEmpty: 'This one cannot be empty.',
 };
@@ -296,6 +311,8 @@ async function mountForm(ctx, panelId, options = {}) {
   let roundsBackup = 0;
   /** 归零就是关掉的项目：输入框、行、标签。 */
   let zeroRows = [];
+  /** 被某个开关禁掉的行：开关开着时灰掉、不可编辑（值原样保留）。 */
+  let disabledRows = [];
 
   const message = ui.msgline('');
 
@@ -404,10 +421,17 @@ async function mountForm(ctx, panelId, options = {}) {
   }
 
   function paintDisabled() {
-    if (!maxRoundsInput || !maxRoundsRow) return;
-    const off = Boolean(willingnessBox?.checked);
-    maxRoundsInput.disabled = off;
-    maxRoundsRow.classList.toggle('rhythm-row-off', off);
+    if (maxRoundsInput && maxRoundsRow) {
+      const off = Boolean(willingnessBox?.checked);
+      maxRoundsInput.disabled = off;
+      maxRoundsRow.classList.toggle('rhythm-row-off', off);
+    }
+    // 通用：被开关禁掉的行——开关开着时灰掉、不可编辑（值原样保留）
+    for (const entry of disabledRows) {
+      const off = isOn(entry.field.disabledWhen);
+      entry.control.disabled = off;
+      entry.row.classList.toggle('rhythm-row-off', off);
+    }
   }
 
   function syncRoundsFromWillingness() {
@@ -429,6 +453,7 @@ async function mountForm(ctx, panelId, options = {}) {
     readers = [];
     childRows = [];
     zeroRows = [];
+    disabledRows = [];
     if (!appendMode) root.replaceChildren();
     if (!panel) {
       root.append(ui.msgline(`${S.failed}: ${panelId}`, true));
@@ -437,7 +462,7 @@ async function mountForm(ctx, panelId, options = {}) {
     const values = payload.settings ?? {};
     const stored = Number(values.maxRoundsBackup);
     if (Number.isFinite(stored) && stored > 0) roundsBackup = Math.floor(stored);
-    const card = ui.sheet({ title: appendMode ? S.quoteSection : panel.title, desc: appendMode ? S.quoteSectionDesc : panel.description });
+    const card = ui.sheet({ title: options.title ?? panel.title, desc: options.desc ?? panel.description });
     const body = card.body;
 
     for (const field of panel.fields) {
@@ -489,6 +514,7 @@ async function mountForm(ctx, panelId, options = {}) {
         wrap.append(ui.field(field.label, row), hintLine(ui, field.hint));
         body.append(wrap);
         if (field.dependsOn) childRows.push({ el: wrap, field });
+        if (field.disabledWhen) disabledRows.push({ row: wrap, control: input, field });
         if (field.zeroLabel) {
           zeroRows.push({ key: field.key, input, row, mark, wrap, field });
           input.addEventListener?.('input', paintZero);
@@ -515,6 +541,7 @@ async function mountForm(ctx, panelId, options = {}) {
       wrap.append(ui.field(field.label, input), hintLine(ui, field.hint));
       body.append(wrap);
       if (field.dependsOn) childRows.push({ el: wrap, field });
+      if (field.disabledWhen) disabledRows.push({ row: wrap, control: input, field });
       readers.push({ key: field.key, read: () => String(input.value ?? '') });
     }
 
@@ -765,7 +792,7 @@ async function mountChannels(ctx) {
 
     // 先说「要不要引用」，再说「谁能被引用」：下面那张表是给上面几个开关撑的。
     const page = (payload.panels ?? []).find((entry) => entry.id === 'channels');
-    if ((page?.fields ?? []).length > 0) await mountForm(ctx, 'channels', { append: true });
+    if ((page?.fields ?? []).length > 0) await mountForm(ctx, 'channels', { append: true, title: S.quoteSection, desc: S.quoteSectionDesc });
 
     const trust = ui.sheet({ title: S.channelsTrust });
     const list = ui.h('ul');
@@ -812,6 +839,7 @@ const TEXT_KINDS = [
   ['wake', 'textFieldWake', 5],
   ['woken', 'textFieldWoken', 4],
   ['dream', 'textFieldDream', 12],
+  ['record', 'textFieldRecord', 2],
 ];
 
 async function mountText(ctx) {
@@ -874,7 +902,7 @@ async function mountText(ctx) {
   }
 
   for (const [key, labelKey, rows] of TEXT_KINDS) {
-    addField(key, S[labelKey], rows, messages.texts?.[key] ?? '', limits.entry);
+    addField(key, S[labelKey], rows, messages.texts?.[key] ?? '', key === 'record' ? limits.willing : limits.entry);
   }
 
   card.body.append(hintLine(ui, S.textWillingLabel));
@@ -1013,12 +1041,72 @@ async function mountText(ctx) {
   root.append(card.el);
 }
 
+/** 念头页：上面是开关与时段（mountForm 画），下面一格清单，单独保存。 */
+async function mountThoughts(ctx) {
+  const { ui, root } = ctx;
+  const zh = String(ctx.language ?? '').startsWith('zh');
+  const S = zh ? ZH : EN;
+  await mountForm(ctx, 'thoughts', { append: true });
+  let payload = null;
+  try {
+    payload = await ctx.invoke('load');
+  } catch (error) {
+    root.append(ui.msgline(`${S.readFailed}${String(error?.message ?? error)}`, true));
+    return;
+  }
+  const card = ui.sheet({ title: S.thoughtsListTitle });
+  const hint = hintLine(ui, S.thoughtsListDesc);
+  const area = ui.textarea({ rows: 8 });
+  area.placeholder = S.thoughtsPlaceholder;
+  area.value = (payload.thoughts?.items ?? []).join('\n');
+  const message = ui.msgline('');
+  const saveButton = ui.button(S.thoughtsSave, {
+    variant: 'primary',
+    onClick: () => {
+      void (async () => {
+        const lines = String(area.value ?? '').split(/\r?\n/);
+        const release = ui.disable(saveButton);
+        try {
+          const result = await ctx.invoke('thoughts.save', [lines]);
+          const problems = result?.problems ?? [];
+          if (result?.ok === false || problems.length > 0) {
+            message.textContent = `${S.thoughtsSaveFailed}\n${problems.join('\n')}`;
+            message.classList.add('bad');
+            return;
+          }
+          payload = await ctx.invoke('load');
+          area.value = (payload.thoughts?.items ?? []).join('\n');
+          message.textContent = S.thoughtsSaved;
+          message.classList.remove('bad');
+        } catch (error) {
+          message.textContent = `${S.thoughtsSaveFailed}\n${String(error?.message ?? error)}`;
+          message.classList.add('bad');
+        } finally {
+          release.dispose();
+        }
+      })();
+    },
+  });
+  const pathRow = ui.rowbar();
+  const path = payload.paths?.thoughts ?? '';
+  const pathText = ui.h('span', 'mono');
+  pathText.style.fontSize = '12.5px';
+  pathText.textContent = path;
+  pathText.title = path;
+  pathRow.append(pathText, ui.copyButton(path));
+  const buttons = ui.rowbar();
+  buttons.append(saveButton);
+  card.body.append(hint, area, buttons, message, pathRow);
+  root.append(card.el);
+}
+
 export default {
   panels: {
     state: { mount: panelMount(mountState) },
     nudge: { mount: panelMount((ctx) => mountForm(ctx, 'nudge')) },
     sleep: { mount: panelMount((ctx) => mountForm(ctx, 'sleep')) },
     dream: { mount: panelMount((ctx) => mountForm(ctx, 'dream')) },
+    thoughts: { mount: panelMount(mountThoughts) },
     away: { mount: panelMount((ctx) => mountForm(ctx, 'away')) },
     channels: { mount: panelMount(mountChannels) },
     text: { mount: panelMount(mountText) },

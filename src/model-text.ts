@@ -69,6 +69,10 @@ export interface NudgeLine {
   /** 最后一次对话只知道「什么时候、在哪个渠道」：只报这两个事实。 */
   exchangeBare?: { at: string; channel: string } | null;
   quoteSelf?: NudgeQuote | null;
+  /** 念头：用户写的小主意，抽中才有；收尾句前单独一行，原句、无标签。 */
+  thought?: string;
+  /** 记日志提醒句：接在开场第一句后面（开关打开时才有）。 */
+  recordHint?: string;
 }
 
 /** 正文上限（字符数）；超了先丢引用。 */
@@ -120,8 +124,10 @@ export function awaySentence(
  */
 export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
   const user = language === 'zh' ? 'ta' : 'the person';
-  const optional: string[] = [];
+  /** 事实行（channelHint / away / unanswered）；丢字时最后才动它们。 */
+  const facts: string[] = [];
   const quotes: string[] = [];
+  let thought = line.thought?.trim() || undefined;
   const kindName = (kind?: 'private' | 'group'): string => {
     if (kind === 'private') return language === 'zh' ? '私聊' : ' private';
     if (kind === 'group') return language === 'zh' ? '群聊' : ' group';
@@ -133,12 +139,12 @@ export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
 
   // 渠道没登记/发信人不熟：只说「最后一次对话在哪儿」，正文里不带原话
   if (line.channelHint) {
-    optional.push(language === 'zh'
+    facts.push(language === 'zh'
       ? `最后一次对话在${placeOf(line.channelHint, line.hintKind)}。`
       : `The last exchange was on ${placeOf(line.channelHint, line.hintKind)}.`);
   }
   // 锁屏与空闲互斥：锁屏只说锁屏，没锁才说空闲
-  if (line.away) optional.push(awaySentence(language, line.away, user));
+  if (line.away) facts.push(awaySentence(language, line.away, user));
   // 渠道、私聊/群聊拼一处：让它一眼看出「在哪儿、跟谁」
   const exchangeWhere = (quote: NudgeQuote): string => placeOf(quote.channel, quote.kind);
   if (line.exchange) {
@@ -165,19 +171,24 @@ export function nudgeText(language: ModelLanguage, line: NudgeLine): string {
       : `[${line.quoteSelf.at}] You said${selfWhere}: "${line.quoteSelf.text}"${line.quoteSelf.answered ? tail : ', and nobody has replied.'}`);
   }
   // 事实之间是 AND：away 不会挤掉它；只有 quoteSelf 已经写明「还没人接话」时才省略这一行
-  if (line.unansweredText) optional.push(line.unansweredText);
-  else if (line.unanswered && !line.quoteSelf) optional.push(UNANSWERED_FACT[language]);
+  if (line.unansweredText) facts.push(line.unansweredText);
+  else if (line.unanswered && !line.quoteSelf) facts.push(UNANSWERED_FACT[language]);
 
+  const opening = (line.quietOnly ? QUIET_OPENINGS : OPENINGS)[language](line);
+  // 记日志提醒接在第一句后面：中文直接连着，英文句号后留一个空格。
+  const record = line.recordHint?.trim();
+  const greeting = record ? `${opening}${language === 'zh' ? '' : ' '}${record}` : opening;
   const closing = CLOSING[language];
-  optional.push(...quotes);
-  const openings = line.quietOnly ? QUIET_OPENINGS : OPENINGS;
-  const build = (extra: readonly string[]): string => [openings[language](line), ...extra, closing].join('\n');
+  const build = (): string => [greeting, ...facts, ...quotes, ...(thought ? [thought] : []), closing].join('\n');
 
-  let body = build(optional);
-  // 超长就先丢引用，保留事实与收尾
-  while (body.length > MAX_BODY_CHARS && optional.length > 0) {
-    optional.pop();
-    body = build(optional);
+  let body = build();
+  // 超长时按 引用 → 念头 → 事实 的次序丢；开场句与收尾句永不丢
+  while (body.length > MAX_BODY_CHARS) {
+    if (quotes.length) quotes.pop();
+    else if (thought) thought = undefined;
+    else if (facts.length) facts.pop();
+    else break;
+    body = build();
   }
   return body;
 }

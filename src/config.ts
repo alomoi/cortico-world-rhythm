@@ -20,7 +20,7 @@ export const RHYTHM_ID = 'rhythm';
 export interface RhythmConfigSection extends WorldSection {
   /** 影子模式：只算不发，把算出来的正文写进日志与状态文件。 */
   dryRun: boolean;
-  /** 叫醒时核对发送回执（渠道桥推送成功才算「说了」）。 */
+  /** 叫醒时核对发送回执（渠道桥推送成功才算「说了」）。默认关：要读 Core 的会话记录文件。 */
   verifySpeakReceipts: boolean;
   /** 额外认定成「搭话」的工具名，逗号分隔。留空＝自动识别。 */
   speakTools: string;
@@ -40,7 +40,7 @@ export interface RhythmConfigSection extends WorldSection {
 export const RHYTHM_DEFAULTS: RhythmConfigSection = {
   enabled: false,
   dryRun: false,
-  verifySpeakReceipts: true,
+  verifySpeakReceipts: false,
   speakTools: '',
   speakIgnore: '',
   speakMatchAnywhere: false,
