@@ -359,3 +359,21 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 - 备份：`D:/backup/coopanion-rhythm-20261225-1535/`（`config.json`、`data/rhythm/*`、`extensions/package.json`）。
 - 启动后核对：`core.log` 15:37:58 `World 已启动: rhythm`；`status.json` version `1.3.0` 且带 `thoughts: {enabled:false,last:null,lastAt:null,outcome:null}`；`messages.json` 自动升级：`zh.bedtime` 含「值得记的事还没记」、`zh.record` = 「眼前有要记的就顺手记两句。」；`settings.json` 出现 `thoughtsEnabled:false`、`recordHint:false` 等新键；主人的原设置未动（quiet 45 / dailyCap 2 / sleep 22:00-08:00 / willingness true / debug true）。
 - 真机行为测试待做（念头抽中/轮空、谷时、record 提醒、面板新页签）。
+
+**2026-12-25 15:50–15:55 配置快速真机测试（1.3.0 新功能：念头 / 记日志提醒 / 谷时）**
+
+为了几分钟内跑完新功能，临时改 `data/rhythm/settings.json`（先备份到 `D:/backup/coopanion-rhythm-20261225-1550/`）：`quietMinutes 1`、`jitter 0`、`willingnessEnabled false`、`dailyCap 10`、`thoughtsEnabled true`、`thoughtChance 1`、`recordHint true`；`thoughts.json` 放两条示例（「或许可以去B站逛逛。」「或许可以画幅画。」）。每轮 1 分钟一次，共 5 次唤醒，结果：
+
+| 时刻 | 设置 | 结果 |
+|---|---|---|
+| 15:50:30 | 念头开、全天、非谷时 | `念头 picked`「或许可以去B站逛逛。」；`session-main.jsonl` 收到的正文首行末尾带「眼前有要记的就顺手记两句。」，念头原句单独一行在收尾句前，无标签。Coo 当轮用了 `append_file` 写 `log/2026-12.md` 记下「这条提示带上了这句，后面还多了『或许可以去B站逛逛』」，其余无发言 |
+| 15:51:35 | 同上 | `picked`「或许可以画幅画。」——没有连续重复上一条（轮换生效） |
+| 15:52:39 | `thoughtsOffPeak true` 且 `thoughtsWindow "00:00-23:59"`（当前 07:52 UTC 属峰时） | `out-of-window`，正文没有念头行（谷时开时自定义时段被忽略）；首行记日志提醒仍在 |
+| 15:53:45 | 同上 | `out-of-window` |
+| 15:54:49 | `thoughtsOffPeak false`，`thoughtsWindow "15:00-16:00"` | `picked`「或许可以去B站逛逛。」（自定义时段生效、轮换回第一条） |
+
+状态/status 的 `lastThought / lastThoughtAt / lastThoughtOutcome` 每次都更新；这一轮结算 `spoke:false`、`unanswered` 保持 0。
+
+测完恢复：停掉 Coopanion → 把备份的 `settings.json / thoughts.json / state.json` 写回（`nudgesToday 0`、清单空、念头/record 关、quiet 45、cap 2、jitter 0.2、willingness 开）→ 重新启动（`core.log` 16:01:54 `作息:启动`）；核对 `status.json` version 1.3.0、今日 0 次、`plan.nextNudgeAt 16:46:54`。面板实测：`/api/webui/manifest` 里 `world:rhythm` 有 8 个面板（状态 / 基础作息 / 休息与睡眠 / 做梦 / 念头 / 场景感知 / 对话线索 / 作息提示），控制台 `#/provider/world%3Arhythm/thoughts` 真实渲染出「念头」页（启用念头、概率、时段、DeepSeek 谷时、节假日日期、清单框，灰显联动）；`POST .../panels/thoughts/load` 返回 8 页数据。用桌面截屏通道（`mcp__windows__Screenshot`）拍 Edge 页面，未被提示遮挡。
+
+**没覆盖到的真机项**：`thoughtChance` 掷不中（skipped，概率项，本地 smoke 覆盖；真机把概率设 1 没掷空）、面板 UI 实际点「保存念头清单」写盘（本地假 DOM 覆盖）、`messages.json` 里 record 文案修改后真机生效（本地覆盖）。
