@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-rhythm",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "type": "module",
   "private": false,
   "publishConfig": {
@@ -85,9 +85,10 @@
       "screenshots/02-rhythm.jpg",
       "screenshots/03-sleep.jpg",
       "screenshots/04-dream.jpg",
-      "screenshots/05-awareness.jpg",
-      "screenshots/06-channels.jpg",
-      "screenshots/07-prompts.jpg"
+      "screenshots/05-thoughts.jpg",
+      "screenshots/06-awareness.jpg",
+      "screenshots/07-channels.jpg",
+      "screenshots/08-prompts.jpg"
     ]
   }
 }

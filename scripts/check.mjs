@@ -14,7 +14,7 @@
  *   npm run check      → check.mjs
  *   npm run describe   → check.mjs --write
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -76,6 +76,36 @@ async function main() {
   ];
   console.log('manifest:');
   for (const [condition, label] of manifestOk) {
+    const pass = condition === true;
+    ok = ok && pass;
+    console.log(`  ${pass ? 'ok   ' : 'FAIL '} ${label}`);
+  }
+
+  // 1b. 市场的图廊与离线包脚本：版本号同步、截图一个不缺
+  console.log('release artifacts:');
+  const shots = Array.isArray(meta.screenshots) ? meta.screenshots : [];
+  const shotsOk = [
+    [shots.length >= 8, `screenshots list has ${shots.length} entries (expect 8)`],
+    ...shots.map((one) => [existsSync(join(ROOT, one)), `screenshot exists: ${one}`]),
+    [existsSync(join(ROOT, meta.webUiClient ?? 'src/webui/client.js')), 'webUI client file exists'],
+  ];
+  const offlineChecks = [
+    ['offline/install.ps1', 'utf8'],
+    ['offline/README.md', 'utf8'],
+    ['offline/install.bat', 'gbk'],
+  ];
+  for (const [rel, encoding] of offlineChecks) {
+    const path = join(ROOT, rel);
+    let text = '';
+    try {
+      const raw = readFileSync(path);
+      text = new TextDecoder(encoding === 'gbk' ? 'gbk' : 'utf-8').decode(raw);
+    } catch { /* missing file fails below */ }
+    const hasVersion = text.includes(pkg.version);
+    const hasTgz = text.includes(`cortico-world-rhythm-${pkg.version}-offline.tgz`);
+    shotsOk.push([existsSync(path) && hasVersion && hasTgz, `${rel} names ${pkg.version} tgz`]);
+  }
+  for (const [condition, label] of shotsOk) {
     const pass = condition === true;
     ok = ok && pass;
     console.log(`  ${pass ? 'ok   ' : 'FAIL '} ${label}`);

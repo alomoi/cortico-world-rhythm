@@ -8,8 +8,9 @@
  * 做梦是 `dream`，被吵醒是 `woken`。占位符：`{at}` 当地时刻、`{by}` 打扰来源、`{count}` 今夜第几次被吵醒。
  * 模板里写错占位符不会出错，替换不到就原样保留；文件坏了就退回内置默认并记一条 warn。
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { writeJsonAtomic } from './state.ts';
 
 export type MessageLanguage = 'zh' | 'en';
 
@@ -203,7 +204,8 @@ export function loadMessages(file: string): { messages: RhythmMessages; problems
   if (!existsSync(file)) {
     try {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, `${JSON.stringify(DEFAULT_MESSAGES, null, 2)}\n`, 'utf8');
+      const done = writeJsonAtomic(file, DEFAULT_MESSAGES);
+      if (done.error) return { messages: DEFAULT_MESSAGES, problems: [`could not write the default template: ${done.error}`] };
     } catch (error) {
       return { messages: DEFAULT_MESSAGES, problems: [`could not write the default template: ${message(error)}`] };
     }
@@ -257,7 +259,7 @@ export function loadMessages(file: string): { messages: RhythmMessages; problems
         }
       }
       if (changed) {
-        try { writeFileSync(file, `${JSON.stringify(bag, null, 2)}\n`, 'utf8'); } catch { /* 写不进去就用内存里的 */ }
+        try { writeJsonAtomic(file, bag); } catch { /* 写不进去就用内存里的 */ }
       }
     }
     return normalized;
@@ -269,6 +271,30 @@ export function loadMessages(file: string): { messages: RhythmMessages; problems
 /** 简单占位符替换：`{at}` 之类；替换不到就保持原样。 */
 export function fillTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? vars[name] : whole));
+}
+
+/**
+ * 梦的小本本留空时用：把模板里带 `{diary}` 的那句、以及紧随其后的
+ * `=====…=====` 模板块整段去掉，免得生成「追加写入 （不存在就新建）」这种空路径指令。
+ * 只动默认模板里这种明确的分隔结构；自定义模板没有分隔线时只掉含占位符的那一行。
+ */
+export function dropDiarySection(template: string): string {
+  const lines = template.split('\n');
+  const at = lines.findIndex((line) => line.includes('{diary}'));
+  if (at < 0) return template;
+  const isRule = (line: string): boolean => /^=+.*=+$/.test(line.trim());
+  let start = at;
+  // 分隔线也可能在占位符那句前面
+  if (start > 0 && isRule(lines[start - 1])) start -= 1;
+  let end = at;
+  const open = lines.findIndex((line, index) => index > at && isRule(line));
+  if (open >= 0) {
+    end = open;
+    const close = lines.findIndex((line, index) => index > open && isRule(line));
+    if (close >= 0) end = close;
+  }
+  const kept = [...lines.slice(0, start), ...lines.slice(end + 1)];
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 
@@ -355,7 +381,8 @@ export function saveTexts(file: string, language: MessageLanguage, patch: Messag
   bag[language] = table;
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(bag, null, 2)}\n`, 'utf8');
+    const done = writeJsonAtomic(file, bag);
+    if (done.error) return [`could not write messages.json: ${done.error}`];
   } catch (error) {
     return [`could not write messages.json: ${message(error)}`];
   }

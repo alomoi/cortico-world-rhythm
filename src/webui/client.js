@@ -30,6 +30,7 @@ const ZH = {
   zeroFlat: '不浮动',
   resetOnly: '这一页恢复默认值',
   resetAsk: '把这一页的设置恢复成出厂值？改过的值会丢掉。',
+  numberRequired: '请填一个数字',
   cancel: '取消',
   ok: '好',
   addRow: '添加一行',
@@ -128,7 +129,7 @@ const ZH = {
   textFieldWake: '该醒了',
   textFieldWoken: '被吵醒',
   textFieldDream: '做梦',
-  textFieldRecord: '搭话时提醒记日志',
+  textFieldRecord: '记日志提醒（搭话时）',
   textWillingLabel: '搭话意愿的四句（按没人回复的次数依次用；不要占位符）',
   textWillingPrefix: '第 ',
   textSave: '保存文案',
@@ -155,6 +156,7 @@ const EN = {
   zeroFlat: 'fixed',
   resetOnly: 'Reset this page',
   resetAsk: 'Reset the settings on this page to the factory values? Your changes will be lost.',
+  numberRequired: 'Please enter a number',
   cancel: 'Cancel',
   ok: 'OK',
   addRow: 'Add a row',
@@ -249,7 +251,7 @@ const EN = {
   textFieldWake: 'Waking up',
   textFieldWoken: 'Woken up',
   textFieldDream: 'Dream',
-  textFieldRecord: 'Note-keeping reminder on chat wake-ups',
+  textFieldRecord: 'Note-keeping reminder on wake-ups',
   textWillingLabel: 'The four willingness lines (used in order by how many times nobody replied; no placeholders here)',
   textWillingPrefix: 'Line ',
   textSave: 'Save wording',
@@ -295,7 +297,7 @@ async function mountForm(ctx, panelId, options = {}) {
   /** append = 这一页已经画了自己的东西（渠道表），设置只往后接一块。 */
   const appendMode = options.append === true;
   const { ui, root } = ctx;
-  const S = String(ctx.language ?? '').startsWith('zh') ? ZH : EN;
+  const S = String(ctx.language ?? 'zh').startsWith('zh') ? ZH : EN;
   let payload = null;
   /** 每个控件交回自己现在的值；保存时按 key 收成对象。 */
   let readers = [];
@@ -335,10 +337,18 @@ async function mountForm(ctx, panelId, options = {}) {
   }
 
   async function save(button) {
+    const values = readValues();
+    const missing = readers
+      .filter((reader) => reader.number && !(typeof reader.disabled === 'function' ? reader.disabled() : false) && !(reader.key in values))
+      .map((reader) => `${reader.label}: ${S.numberRequired}`);
+    if (missing.length) {
+      say(`${S.problems}\n${missing.join('\n')}`, true);
+      return;
+    }
     const release = ui.disable(button);
     say(S.saving, false);
     try {
-      const result = await ctx.invoke('save', [readValues()]);
+      const result = await ctx.invoke('save', [values]);
       if (result && result.ok === false) {
         say(`${S.problems}\n${(result.problems ?? []).join('\n')}`, true);
         return;
@@ -358,7 +368,7 @@ async function mountForm(ctx, panelId, options = {}) {
     if (!yes) return;
     const release = ui.disable(button);
     try {
-      const result = await ctx.invoke('reset', [Object.keys(readValues())]);
+      const result = await ctx.invoke('reset', [[...decls.keys()]]);
       if (result && result.ok === false) {
         say(`${S.problems}\n${(result.problems ?? []).join('\n')}`, true);
         return;
@@ -407,7 +417,11 @@ async function mountForm(ctx, panelId, options = {}) {
   /** 数字归零就是关掉的项目：目标挂一个「已关闭 / 不限 / 不浮动」的小标签。归零是一种选择，不是不能用，所以不灰。 */
   function paintZero() {
     for (const entry of zeroRows) {
-      if (entry.key === 'maxRounds') continue;
+      if (entry.key === 'maxRounds' && willingnessBox?.checked) {
+        entry.mark.textContent = '';
+        entry.mark.style.display = 'none';
+        continue;
+      }
       const zero = isZeroValue(entry.input);
       const label = entry.field.zeroLabel === 'off' ? S.zeroOff : entry.field.zeroLabel === 'flat' ? S.zeroFlat : S.zeroUnlimited;
       entry.mark.textContent = zero ? label : '';
@@ -527,6 +541,9 @@ async function mountForm(ctx, panelId, options = {}) {
         if (field.key === 'maxRounds') maxRoundsRow = wrap;
         readers.push({
           key: field.key,
+          label: field.label,
+          number: true,
+          disabled: () => Boolean(input.disabled),
           read: () => {
             const raw = String(input.value ?? '').trim();
             if (raw === '') return undefined;
@@ -611,7 +628,7 @@ function willingText(S, willing, settings) {
 
 function presenceText(S, presence, settings, language, supported) {
   if (supported === false) return S.presenceUnsupported;
-  const idleProbe = settings.awayIdleProbe !== false;
+  const idleProbe = settings.awayIdleProbe === true;
   const head = settings.awayDetection === false ? S.statePresenceOff : idleProbe ? S.statePresenceIdle : S.statePresenceOn;
   if (settings.awayDetection === false || !presence || !presence.at) return head;
   const at = clock(presence.at, language);
@@ -634,7 +651,7 @@ function dreamText(S, dream) {
 
 async function mountState(ctx) {
   const { ui, root } = ctx;
-  const zh = String(ctx.language ?? '').startsWith('zh');
+  const zh = String(ctx.language ?? 'zh').startsWith('zh');
   const S = zh ? ZH : EN;
   const message = ui.msgline('');
 
@@ -657,7 +674,7 @@ async function mountState(ctx) {
     const dream = status.dream ?? {};
     const rows = [
       { k: S.stateNow, v: nowText(S, sleep, plan) },
-      { k: S.stateToday, v: `${today.nudges ?? 0} / ${today.cap ?? 0}` },
+      { k: S.stateToday, v: today.cap ? `${today.nudges ?? 0} / ${today.cap}` : `${today.nudges ?? 0} / ${S.zeroUnlimited}` },
       { k: S.stateNext, v: plan.nextNudgeAt ? clock(plan.nextNudgeAt, ctx.language) : S.stateNextNone },
       { k: S.stateWilling, v: willingText(S, willing, settings) },
       { k: S.statePresence, v: presenceText(S, presence, settings, ctx.language, payload.presenceSupported) },
@@ -711,7 +728,7 @@ async function mountState(ctx) {
 /** 渠道页：一行三格（别名 / 完整渠道名 / 可信发信人）。 */
 async function mountChannels(ctx) {
   const { ui, root } = ctx;
-  const zh = String(ctx.language ?? '').startsWith('zh');
+  const zh = String(ctx.language ?? 'zh').startsWith('zh');
   const S = zh ? ZH : EN;
   const rowsHost = ui.h('div');
   const message = ui.msgline('');
@@ -853,7 +870,7 @@ const TEXT_KINDS = [
 
 async function mountText(ctx) {
   const { ui, root } = ctx;
-  const zh = String(ctx.language ?? '').startsWith('zh');
+  const zh = String(ctx.language ?? 'zh').startsWith('zh');
   const S = zh ? ZH : EN;
   let payload = null;
   try {
@@ -1053,7 +1070,7 @@ async function mountText(ctx) {
 /** 念头页：上面是开关与时段（mountForm 画），下面一格清单，单独保存。 */
 async function mountThoughts(ctx) {
   const { ui, root } = ctx;
-  const zh = String(ctx.language ?? '').startsWith('zh');
+  const zh = String(ctx.language ?? 'zh').startsWith('zh');
   const S = zh ? ZH : EN;
   await mountForm(ctx, 'thoughts', { append: true });
   let payload = null;

@@ -56,6 +56,8 @@ export interface NudgeLine {
   round: number;
   /** 它上一次开口有没有被接——只给事实，不含内容。 */
   unanswered: boolean;
+  /** 开启搭话意愿时的「上次搭话还没人接」事实句（自定义文案）；缺省用内置句。 */
+  unansweredText?: string;
   /** 主人是否在电脑前：锁屏 / 长时间没输入（二者只出一个）。 */
   away?: { kind: 'locked' } | { kind: 'idle'; idleMinutes: number } | null;
   /** 最近这条消息来自不该引用的渠道时，只说去哪个渠道看，不给内容。 */

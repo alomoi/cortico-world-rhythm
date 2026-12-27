@@ -17,8 +17,9 @@
  * 为什么不放 config.json：配置面只有标量和二元数组，摆不下「渠道 + 一串 id」这种结构，
  * World 也没有写入配置的通道。
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { writeJsonAtomic } from './state.ts';
 
 /** 框架自己的对话窗口（气泡 + 对话页）。 */
 export const CONVERSATION_CHANNEL = 'desktop-pet';
@@ -194,7 +195,8 @@ export function loadChannels(file: string): { table: ChannelTable; problems: str
     const seed: ChannelTable = { version: 1, _note: NOTE, channels: SEED_ROWS.map((row) => ({ ...row, senders: [] })) };
     try {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, `${JSON.stringify(seed, null, 2)}\n`, 'utf8');
+      const done = writeJsonAtomic(file, seed);
+      if (done.error) return { table: seed, problems: [`could not write the default channel table: ${done.error}`] };
     } catch (error) {
       return { table: seed, problems: [`could not write the default channel table: ${message(error)}`] };
     }
@@ -228,7 +230,8 @@ export function saveChannels(file: string, raw: unknown): { problems: string[] }
   if (problems.length) return { problems };
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(table, null, 2)}\n`, 'utf8');
+    const done = writeJsonAtomic(file, table);
+    if (done.error) return { problems: [`could not write the channel table: ${done.error}`] };
   } catch (error) {
     return { problems: [`could not write the channel table: ${message(error)}`] };
   }

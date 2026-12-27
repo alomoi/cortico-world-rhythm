@@ -4680,6 +4680,267 @@ console.log('receipt checks: off by default means a failed send still counts:');
 }
 
 
+console.log('audit regressions: receipt checks see every speaking call in a turn:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, verifySpeakReceipts: true });
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  check('the nudge is queued', h.pushes.length === 1, String(h.pushes.length));
+  const tap = h.world.outputTap().onEvent;
+  advance(1);
+  tap({ type: 'response.output_item.added', item: { type: 'function_call', name: 'clawbridge_send', call_id: 'call_fail', id: 'fc_fail' } });
+  tap({ type: 'response.output_item.added', item: { type: 'function_call', name: 'pet_say', call_id: 'call_ok', id: 'fc_ok' } });
+  check('every speaking call id is recorded', h.world.attempt?.calls.length === 2, JSON.stringify(h.world.attempt?.calls));
+  const session = join(h.dir, 'deployment', 'data', 'session-main.jsonl');
+  writeFileSync(session, [
+    JSON.stringify({ item: { type: 'function_call_output', call_id: 'call_fail', output: 'Error: failed to send' } }),
+    JSON.stringify({ item: { type: 'function_call_output', call_id: 'call_ok', output: 'ok' } }),
+  ].join('\n'), 'utf8');
+  h.world.onTurnEnded();
+  check('failed-then-succeeded counts as an unanswered outreach', h.world.state.unanswered === 1, String(h.world.state.unanswered));
+  await h.world.stop();
+}
+
+console.log('audit regressions: daily cap closes the countdown in status and diagnostics:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, dailyCap: 1, debug: true });
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  const status = statusOf(h);
+  check('status stops promising a next nudge once the cap is reached', status.plan.capped === true && status.plan.nextNudgeAt === null && status.willingness.nextNudgeInMinutes === null, JSON.stringify({ p: status.plan, w: status.willingness }));
+  const diag = JSON.parse(readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'diagnostics.json'), 'utf8'));
+  check('diagnostics does not report a countdown after the cap', diag.status.wakingInMinutes === null, String(diag.status.wakingInMinutes));
+  await h.world.stop();
+}
+
+console.log('audit regressions: restarting inside a rest window clears the old sleep session:');
+{
+  at('2026-11-02T21:50:00+08:00');
+  const cfg = { sleepWindow: '22:00-08:00', restWindows: '07:30-09:00', dreamEnabled: false };
+  const h = harness(cfg);
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  advance(25);
+  h.world.tick();
+  check('asleep before stop', typeof h.world.state.sleep.asleepAt === 'string' && h.world.state.sleep.asleepAt.length > 0, JSON.stringify(h.world.state.sleep.asleepAt));
+  await h.world.stop();
+  at('2026-11-03T08:30:00+08:00');
+  const h2 = harness(cfg, { dir: h.dir });
+  await boot(h2);
+  const status = statusOf(h2);
+  check('old sleep session is closed on a rest-window restart', status.sleep.asleepAt === null && status.sleep.phase === null, JSON.stringify(status.sleep));
+  check('dream.today says not-slept again', status.dream.today === 'not-slept', String(status.dream.today));
+  await h2.world.stop();
+}
+
+console.log('audit regressions: machines without presence detection wake normally without an error:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ quietMinutes: 10, awayDetection: true });
+  h.world.opts.presenceSupported = () => false;
+  const warns = [];
+  const originalWarn = h.host.log.warn;
+  h.host.log.warn = (...args) => { warns.push(args); };
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  await h.world.nudgePromise;
+  check('one nudge is queued', h.pushes.length === 1, String(h.pushes.length));
+  check('no probe error is logged', !warns.some((entry) => String(entry?.[0] ?? '').includes('探测流程出错')), JSON.stringify(warns));
+  h.host.log.warn = originalWarn;
+  await h.world.stop();
+}
+
+console.log('audit regressions: a send-failed event is not a person coming back:');
+{
+  at('2026-11-02T21:50:00+08:00');
+  const h = harness({ sleepWindow: '22:00-08:00', sleepHint: true, wakeHint: true, dreamEnabled: false });
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  advance(25);
+  h.world.tick();
+  check('asleep with a cleared wake counter', h.world.state.sleep.wokeCount === 0, String(h.world.state.sleep.wokeCount));
+  advance(10);
+  addEvent(h, 'clawbridge.send-failed', { meta: { tool: 'clawbridge_send' } });
+  h.world.tick();
+  check('send-failed does not count as being woken up', h.world.state.sleep.wokeCount === 0, String(h.world.state.sleep.wokeCount));
+  check('and does not emit a woken hint', !h.hints.some((x) => x.spec.meta.kind === 'woken'), JSON.stringify(h.hints.map((x) => x.spec.meta.kind)));
+  await h.world.stop();
+}
+
+console.log('audit regressions: leaving a rest window does not halve willingness:');
+{
+  at('2026-11-02T12:00:00+08:00');
+  const h = harness({ restWindows: '12:30-14:00', sleepWindow: '' });
+  await boot(h);
+  h.world.state.unanswered = 6;
+  advance(30);
+  h.world.tick();
+  advance(120);
+  h.world.tick();
+  check('unanswered stays 6 after rest ends', h.world.state.unanswered === 6, String(h.world.state.unanswered));
+  await h.world.stop();
+}
+
+console.log('audit regressions: stop before start and discarded nudges roll back cleanly:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const dir = join(SCRATCH_ROOT, 'stop-before-start');
+  mkdirSync(join(dir, 'deployment', 'data', 'rhythm'), { recursive: true });
+  const file = stateFilePath(join(dir, 'deployment', 'data'));
+  writeFileSync(file, JSON.stringify({ version: 1, dayKey: '2026-11-02', nudgesToday: 3, rounds: 0, unanswered: 0, sleep: {} }), 'utf8');
+  const before = readFileSync(file, 'utf8');
+  const h = harness({}, { dir });
+  await h.world.stop();
+  check('stop before start leaves state.json untouched', readFileSync(file, 'utf8') === before, readFileSync(file, 'utf8').slice(0, 80));
+
+  const h2 = harness({ quietMinutes: 10, maxRounds: 1 });
+  await boot(h2);
+  advance(10);
+  h2.world.tick();
+  check('a nudge was queued', h2.pushes.length === 1 && h2.world.rounds === 1, JSON.stringify({ p: h2.pushes.length, r: h2.world.rounds }));
+  h2.world.onEventsSettled([{ type: 'rhythm.nudge' }], 'discarded');
+  check('discarding rolls rounds, count and last nudge time back', h2.world.rounds === 0 && h2.world.state.nudgesToday === 0 && h2.world.lastNudgeAt === 0, JSON.stringify({ r: h2.world.rounds, n: h2.world.state.nudgesToday, at: h2.world.lastNudgeAt }));
+  await h2.world.stop();
+}
+
+console.log('audit regressions: settings save failure, deleted file, and bad windows are handled:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const bad = harness();
+  await boot(bad);
+  const ui = bad.world.webUi('zh');
+  const dir = join(bad.dir, 'deployment', 'data', 'rhythm', 'settings.json');
+  rmSync(dir, { force: true });
+  mkdirSync(dir, { recursive: true });
+  const failed = await ui.invoke('dream', 'save', [{ dreamAfterMinutes: 60 }]);
+  check('a failed write is reported, not swallowed', failed?.ok === false && (failed.problems ?? []).length > 0, JSON.stringify(failed));
+  await bad.world.stop();
+  rmSync(dir, { recursive: true, force: true });
+
+  const h = harness();
+  await boot(h);
+  const settingsFile = join(h.dir, 'deployment', 'data', 'rhythm', 'settings.json');
+  rmSync(settingsFile, { force: true });
+  advance(5);
+  h.world.tick();
+  check('deleting settings.json regenerates defaults', existsSync(settingsFile), String(existsSync(settingsFile)));
+
+  const ui2 = h.world.webUi('zh');
+  const win = await ui2.invoke('sleep', 'save', [{ sleepWindow: '22:00~08:00' }]);
+  check('a malformed sleep window is refused', win?.ok === false && JSON.stringify(win.problems).includes('sleepWindow'), JSON.stringify(win));
+  const tw = await ui2.invoke('thoughts', 'save', [{ thoughtsWindow: 'nope' }]);
+  check('a malformed thoughts window is refused', tw?.ok === false && JSON.stringify(tw.problems).includes('thoughtsWindow'), JSON.stringify(tw));
+  const okSave = await ui2.invoke('dream', 'save', [{ dreamAfterMinutes: 60 }]);
+  check('a normal save still works', okSave?.ok === true, JSON.stringify(okSave));
+  await h.world.stop();
+}
+
+console.log('audit regressions: multiple dreams per night and no 24-hour wrap:');
+{
+  at('2026-11-02T21:50:00+08:00');
+  const h = harness({ sleepWindow: '22:00-08:00', sleepJitterMinutes: 0, dreamEnabled: true, dreamChance: 1, dreamAfterMinutes: 60, dreamMaxPerNight: 3 });
+  h.world.opts.random = () => 0.1;
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  advance(25);
+  h.world.tick();
+  let guard = 0;
+  while (h.world.state.sleep.dreamPlan && guard < 6) {
+    guard += 1;
+    clock = h.world.state.sleep.dreamPlan.at;
+    h.world.tick();
+  }
+  check('three dreams are recorded when the cap is 3', h.world.state.sleep.dreams.length === 3, JSON.stringify(h.world.state.sleep.dreams.length));
+  check('and the plan is cleared after the last one', h.world.state.sleep.dreamPlan === null, JSON.stringify(h.world.state.sleep.dreamPlan));
+  const dreamHints = h.hints.filter((x) => x.spec.meta.kind === 'dream');
+  check('three dream hints were sent', dreamHints.length === 3, String(dreamHints.length));
+  await h.world.stop();
+
+  at('2026-11-03T02:50:00+08:00');
+  const late = harness({ sleepWindow: '22:00-08:00', sleepJitterMinutes: 0, dreamEnabled: true, dreamChance: 1, dreamAfterMinutes: 60, dreamMaxPerNight: 1 });
+  let n = 0;
+  const seq = [0.1, 0.0, 0];
+  late.world.opts.random = () => seq[Math.min(n++, seq.length - 1)];
+  await boot(late);
+  advance(10);
+  late.world.tick();
+  const plan = late.world.state.sleep.dreamPlan;
+  check('a late fall-asleep does not schedule a dream tomorrow', plan !== null && plan.at > clock && plan.at <= clock + 5 * 60 * MINUTE, JSON.stringify(plan));
+  await late.world.stop();
+}
+
+console.log('audit regressions: an empty dream diary does not ask for an empty path:');
+{
+  at('2026-11-02T21:50:00+08:00');
+  const h = harness({ sleepWindow: '22:00-08:00', sleepJitterMinutes: 0, dreamEnabled: true, dreamChance: 1, dreamAfterMinutes: 60, dreamDiary: '' });
+  h.world.opts.random = () => 0.1;
+  await boot(h);
+  advance(10);
+  h.world.tick();
+  advance(25);
+  h.world.tick();
+  const plan = h.world.state.sleep.dreamPlan;
+  check('a dream was planned', plan !== null, JSON.stringify(plan));
+  if (plan) { clock = plan.at; h.world.tick(); }
+  const dream = h.hints.find((x) => x.spec.meta.kind === 'dream');
+  const text = dream ? dream.spec.render() : '';
+  check('the dream prompt has no empty diary path', text !== '' && !text.includes('追加写入') && !text.includes('dreams.md') && !text.includes('{diary}'), text);
+  await h.world.stop();
+}
+
+console.log('audit regressions: diagnostics leaves out thought and dream content:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness({ debug: true });
+  await boot(h);
+  h.world.state.lastThought = '秘密念头';
+  h.world.state.sleep.nightKey = '2026-11-02';
+  h.world.state.sleep.dreams = [{ at: clock, type: '秘密类型', text: '秘密梦' }];
+  h.world.state.lastDream = { at: clock, type: '秘密类型' };
+  h.world.persist();
+  const raw = readFileSync(join(h.dir, 'deployment', 'data', 'rhythm', 'diagnostics.json'), 'utf8');
+  check('thought text is not in diagnostics', !raw.includes('秘密念头'), raw.slice(0, 120));
+  check('dream type text is not in diagnostics', !raw.includes('秘密类型') && !raw.includes('秘密梦'), raw.slice(0, 120));
+  check('the settings path is relative', !raw.includes(h.dir) && JSON.parse(raw).settings?.file === 'rhythm/settings.json', String(JSON.parse(raw).settings?.file));
+  await h.world.stop();
+}
+
+console.log('audit regressions: text.save rejects malformed willingness lines:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const h = harness();
+  await boot(h);
+  const ui = h.world.webUi('zh');
+  const nonString = await ui.invoke('text', 'text.save', [{ willing: [123] }]);
+  check('non-string willing lines are refused', nonString?.ok === false, JSON.stringify(nonString));
+  const empty = await ui.invoke('text', 'text.save', [{ willing: [] }]);
+  check('an empty willing list is refused', empty?.ok === false, JSON.stringify(empty));
+  const good = await ui.invoke('text', 'text.save', [{ willing: ['一', '二', '三', '四'] }]);
+  check('four valid lines are accepted', good?.ok === true, JSON.stringify(good));
+  await h.world.stop();
+}
+
+console.log('audit regressions: missing dayKey resets today\'s count:');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const dir = join(SCRATCH_ROOT, 'missing-daykey');
+  mkdirSync(join(dir, 'deployment', 'data', 'rhythm'), { recursive: true });
+  writeFileSync(stateFilePath(join(dir, 'deployment', 'data')), JSON.stringify({ version: 1, nudgesToday: 8 }), 'utf8');
+  const h = harness({}, { dir });
+  await boot(h);
+  check('nudgesToday is cleared when dayKey was missing', h.world.state.nudgesToday === 0, String(h.world.state.nudgesToday));
+  await h.world.stop();
+}
+
+
 Date.now = realNow;
 console.log(failures.length === 0 ? `PASS (${checks} checks)` : `FAILED (${failures.length}/${checks})`);
 process.exitCode = failures.length === 0 ? 0 : 1;

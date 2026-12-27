@@ -183,14 +183,14 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
 
   /** 唤醒：安静多久（同时是间隔基数）、叫几次、怎么拉长。 */
   const nudge: PanelField[] = [
-    num('quietMinutes', t.quietTitle, t.quietDescription, 0, 720, { unit: 'min', zeroLabel: 'off' }),
+    num('quietMinutes', t.quietTitle, t.quietDescription, SETTINGS_RANGES.quietMinutes[0], SETTINGS_RANGES.quietMinutes[1], { unit: 'min', zeroLabel: 'off' }),
     num('jitter', t.jitterTitle, t.jitterDescription, SETTINGS_RANGES.jitter[0], SETTINGS_RANGES.jitter[1], { step: 0.05, zeroLabel: 'flat' }),
-    num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, 0, 96, { zeroLabel: 'unlimited' }),
+    num('dailyCap', t.dailyCapTitle, t.dailyCapDescription, SETTINGS_RANGES.dailyCap[0], SETTINGS_RANGES.dailyCap[1], { zeroLabel: 'unlimited' }),
     bool('willingnessEnabled', t.willingnessEnabledTitle, t.willingnessEnabledDescription),
-    num('willingnessMaxMinutes', t.willingnessMaxTitle, t.willingnessMaxDescription, 60, 720, { unit: 'min', child: true, dependsOn: 'willingnessEnabled' }),
+    num('willingnessMaxMinutes', t.willingnessMaxTitle, t.willingnessMaxDescription, SETTINGS_RANGES.willingnessMaxMinutes[0], SETTINGS_RANGES.willingnessMaxMinutes[1], { unit: 'min', child: true, dependsOn: 'willingnessEnabled' }),
     bool('willingnessHint', t.willingnessHintTitle, t.willingnessHintDescription, { child: true, dependsOn: 'willingnessEnabled' }),
     // 与搭话意愿互斥的兜底：意愿开着时这一项灰掉、按 0（不限）走。排在意愿那一块（含子项）后面。
-    num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, 0, 20, { disabledWhen: 'willingnessEnabled', zeroLabel: 'unlimited' }),
+    num('maxRounds', t.maxRoundsTitle, t.maxRoundsDescription, SETTINGS_RANGES.maxRounds[0], SETTINGS_RANGES.maxRounds[1], { disabledWhen: 'willingnessEnabled', zeroLabel: 'unlimited' }),
     bool('recordHint', t.recordHintTitle, t.recordHintDescription),
     bool('onlyWhenIdle', t.onlyWhenIdleTitle, t.onlyWhenIdleDescription),
   ];
@@ -199,18 +199,18 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   const sleep: PanelField[] = [
     text('restWindows', t.restTitle, t.restDescription, '12:30-14:00'),
     text('sleepWindow', t.sleepTitle, t.sleepDescription, '22:00-08:00'),
-    num('sleepJitterMinutes', t.sleepJitterTitle, t.sleepJitterDescription, 0, 120, { unit: 'min', zeroLabel: 'flat' }),
+    num('sleepJitterMinutes', t.sleepJitterTitle, t.sleepJitterDescription, SETTINGS_RANGES.sleepJitterMinutes[0], SETTINGS_RANGES.sleepJitterMinutes[1], { unit: 'min', zeroLabel: 'flat' }),
     bool('sleepHint', t.sleepHintTitle, t.sleepHintDescription),
-    num('bedtimeGraceMinutes', t.bedtimeGraceTitle, t.bedtimeGraceDescription, 0, 60, { unit: 'min', child: true, dependsOn: 'sleepWindow' }),
+    num('bedtimeGraceMinutes', t.bedtimeGraceTitle, t.bedtimeGraceDescription, SETTINGS_RANGES.bedtimeGraceMinutes[0], SETTINGS_RANGES.bedtimeGraceMinutes[1], { unit: 'min', child: true, dependsOn: 'sleepWindow' }),
     bool('wakeHint', t.wakeHintTitle, t.wakeHintDescription),
-    num('wakeGapMinutes', t.wakeGapTitle, t.wakeGapDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'wakeHint' }),
+    num('wakeGapMinutes', t.wakeGapTitle, t.wakeGapDescription, SETTINGS_RANGES.wakeGapMinutes[0], SETTINGS_RANGES.wakeGapMinutes[1], { unit: 'min', child: true, dependsOn: 'wakeHint' }),
     num('wakeHintSeconds', t.wakeHintSecondsTitle, t.wakeHintSecondsDescription, SETTINGS_RANGES.wakeHintSeconds[0], SETTINGS_RANGES.wakeHintSeconds[1], { unit: 's', child: true, dependsOn: 'wakeHint' }),
   ];
 
   /** 做梦：概率、时机、上限、小本本路径。 */
   const dream: PanelField[] = [
     bool('dreamEnabled', t.dreamEnabledTitle, t.dreamEnabledDescription),
-    num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'dreamEnabled', zeroLabel: 'off' }),
+    num('dreamChance', t.dreamChanceTitle, t.dreamChanceDescription, SETTINGS_RANGES.dreamChance[0], SETTINGS_RANGES.dreamChance[1], { step: 0.05, child: true, dependsOn: 'dreamEnabled', zeroLabel: 'off' }),
     num('dreamAfterMinutes', t.dreamAfterTitle, t.dreamAfterDescription, SETTINGS_RANGES.dreamAfterMinutes[0], SETTINGS_RANGES.dreamAfterMinutes[1], { unit: 'min', child: true, dependsOn: 'dreamEnabled' }),
     num('dreamMaxPerNight', t.dreamMaxTitle, t.dreamMaxDescription, SETTINGS_RANGES.dreamMaxPerNight[0], SETTINGS_RANGES.dreamMaxPerNight[1], { child: true, dependsOn: 'dreamEnabled' }),
     text('dreamTypes', t.dreamTypesTitle, t.dreamTypesDescription, ''),
@@ -220,7 +220,7 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
   /** 念头：开关、概率、时段（自定义或 DeepSeek 谷时）、节假日表；清单在页签下方单独一格。 */
   const thoughts: PanelField[] = [
     bool('thoughtsEnabled', t.thoughtsEnabledTitle, t.thoughtsEnabledDescription),
-    num('thoughtChance', t.thoughtChanceTitle, t.thoughtChanceDescription, 0, 1, { step: 0.05, child: true, dependsOn: 'thoughtsEnabled', zeroLabel: 'off' }),
+    num('thoughtChance', t.thoughtChanceTitle, t.thoughtChanceDescription, SETTINGS_RANGES.thoughtChance[0], SETTINGS_RANGES.thoughtChance[1], { step: 0.05, child: true, dependsOn: 'thoughtsEnabled', zeroLabel: 'off' }),
     text('thoughtsWindow', t.thoughtsWindowTitle, t.thoughtsWindowDescription, '12:30-14:00', { child: true, dependsOn: 'thoughtsEnabled', disabledWhen: 'thoughtsOffPeak' }),
     bool('thoughtsOffPeak', t.thoughtsOffPeakTitle, t.thoughtsOffPeakDescription, { child: true, dependsOn: 'thoughtsEnabled' }),
     text('thoughtsHolidays', t.thoughtsHolidaysTitle, t.thoughtsHolidaysDescription, '2026-01-01, 2026-02-17', { child: true, dependsOn: 'thoughtsOffPeak' }),
@@ -232,14 +232,14 @@ export function rhythmPanels(language?: Language): PanelDecl[] {
     bool('awayHint', t.awayHintTitle, t.awayHintDescription, { child: true, dependsOn: 'awayDetection' }),
     bool('pauseWhenLocked', t.pauseLockedTitle, t.pauseLockedDescription, { child: true, dependsOn: 'awayDetection' }),
     bool('awayIdleProbe', t.awayIdleProbeTitle, t.awayIdleProbeDescription, { child: true, dependsOn: 'awayDetection' }),
-    num('awayIdleMinutes', t.awayIdleTitle, t.awayIdleDescription, 1, 240, { unit: 'min', child: true, dependsOn: 'awayIdleProbe' }),
+    num('awayIdleMinutes', t.awayIdleTitle, t.awayIdleDescription, SETTINGS_RANGES.awayIdleMinutes[0], SETTINGS_RANGES.awayIdleMinutes[1], { unit: 'min', child: true, dependsOn: 'awayIdleProbe' }),
   ];
 
   /** 对话带来的那几项：带不带事实、什么时候引原话、多久算陈旧。和渠道表同一页。 */
   const quote: PanelField[] = [
     bool('contextAware', t.contextAwareTitle, t.contextAwareDescription),
     bool('contextQuotes', t.contextQuotesTitle, t.contextQuotesDescription, { child: true, dependsOn: 'contextAware' }),
-    num('contextStaleMinutes', t.contextStaleTitle, t.contextStaleDescription, 0, 1440, { unit: 'min', child: true, dependsOn: 'contextAware' }),
+    num('contextStaleMinutes', t.contextStaleTitle, t.contextStaleDescription, SETTINGS_RANGES.contextStaleMinutes[0], SETTINGS_RANGES.contextStaleMinutes[1], { unit: 'min', child: true, dependsOn: 'contextAware' }),
   ];
 
   return [

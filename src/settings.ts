@@ -13,69 +13,74 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { writeJsonAtomic } from './state.ts';
 
-  /** 安静多少分钟后第一次唤醒；也是之后每次间隔的基数（乘搭话意愿）。0 关闭计时。 */
+/**
+ * 「作息」设置文件里的键。
+ * 注意顺序与下面的 JSDoc 一一对应，别把注释挪错行。
+ */
 export interface RhythmSettings {
-  /** 一段安静里最多叫醒几次；0 表示不限。搭话意愿开着时它不参与判定。 */
+  /** 安静多少分钟后第一次唤醒；也是之后每次间隔的基数（乘搭话意愿）。0 关闭计时。 */
   quietMinutes: number;
-  /** 搭话意愿开着时，用户填过的次数寄存在这里，关掉意愿时再填回去。不出现在面板上。 */
+  /** 一段安静里最多叫醒几次；0 表示不限。搭话意愿开着时它不参与判定。 */
   maxRounds: number;
-  /** 间隔的随机浮动比例（0–0.5）。 */
+  /** 搭话意愿开着时，用户填过的次数寄存在这里，关掉意愿时再填回去。不出现在面板上。 */
   maxRoundsBackup: number;
-  /** 睡眠时段 `HH:MM-HH:MM`；留空表示不启用。 */
+  /** 间隔的随机浮动比例（0–0.5）。 */
   jitter: number;
-  /** 休息时段，可写多个，逗号分隔。 */
+  /** 睡眠时段 `HH:MM-HH:MM`；留空表示不启用。 */
   sleepWindow: string;
-  /** 一天最多叫醒几次；0 表示不限。 */
+  /** 休息时段，可写多个，逗号分隔。 */
   restWindows: string;
-  /** 搭话意愿：按未回应次数递减再次叫醒的频率。 */
+  /** 一天最多叫醒几次；0 表示不限。 */
   dailyCap: number;
-  /** 意愿最低时的绝对封顶（分钟）。 */
+  /** 搭话意愿：按未回应次数递减再次叫醒的频率。 */
   willingnessEnabled: boolean;
-  /** 递减期间是否加一句情绪提示。 */
+  /** 意愿最低时的绝对封顶（分钟）。 */
   willingnessMaxMinutes: number;
-  /** 到点按概率跳过这一次（0–1）。预留，不进界面。 */
+  /** 递减期间是否加一句情绪提示。 */
   willingnessHint: boolean;
-  /** 睡眠时段的两条提示。 */
+  /** 到点按概率跳过这一次（0–1）。预留，不进界面。 */
   skipChance: number;
-  /** 入睡预告与真正入睡之间的宽限期（分钟）；0 = 两段合成一段。 */
+  /** 睡眠时段的两条提示。 */
   sleepHint: boolean;
+  /** 入睡预告与真正入睡之间的宽限期（分钟）；0 = 两段合成一段。 */
   bedtimeGraceMinutes: number;
-  /** 被吵醒时的兜底提示。 */
+  /** 睡眠时段起止时刻的随机后移（分钟）。 */
   sleepJitterMinutes: number;
-  /** 同一场打扰的合并间隔（分钟）。 */
+  /** 被吵醒时的兜底提示。 */
   wakeHint: boolean;
-  /** 「被吵醒」提示的保鲜期（秒）。 */
+  /** 同一场打扰的合并间隔（分钟）。 */
   wakeGapMinutes: number;
-  /** 叫醒正文里带「最后谁在说话 / 它上次开口有没有被接」这些事实。 */
+  /** 「被吵醒」提示的保鲜期（秒）。 */
   wakeHintSeconds: number;
-  /** 允许在上下文可能丢失时引用原话。 */
+  /** 叫醒正文里带「最后谁在说话 / 它上次开口有没有被接」这些事实。 */
   contextAware: boolean;
-  /** 安静超过这么多分钟，就认为该复习一下。 */
+  /** 允许在上下文可能丢失时引用原话。 */
   contextQuotes: boolean;
-  /** 叫醒时探测锁屏/空闲（仅 Windows 生效）。 */
+  /** 安静超过这么多分钟，就认为该复习一下。 */
   contextStaleMinutes: number;
-  /** 超过这么多分钟无输入，就告诉桌宠「可能不在电脑前」；只在打开了键鼠空闲探测时生效。 */
+  /** 叫醒时探测锁屏/空闲（仅 Windows 生效）。 */
   awayDetection: boolean;
-  /** 锁屏期间跳过叫醒。 */
+  /** 超过这么多分钟无输入，就告诉桌宠「可能不在电脑前」；只在打开了键鼠空闲探测时生效。 */
   awayIdleMinutes: number;
-  /** 是否把探测结果写进叫醒正文。 */
+  /** 锁屏期间跳过叫醒。 */
   pauseWhenLocked: boolean;
-  /** 是否用 Add-Type 取键鼠空闲秒数（会触发运行时编译）。 */
+  /** 是否把探测结果写进叫醒正文。 */
   awayHint: boolean;
-  /** 夜里做梦总开关。 */
+  /** 是否用 Add-Type 取键鼠空闲秒数（会触发运行时编译）。 */
   awayIdleProbe: boolean;
-  /** 做梦的概率（0–1）。 */
+  /** 夜里做梦总开关。 */
   dreamEnabled: boolean;
-  /** 入睡多久后才可能做梦。 */
+  /** 做梦的概率（0–1）。 */
   dreamChance: number;
-  /** 一夜最多几次梦。 */
+  /** 入睡多久后才可能做梦（分钟）。 */
   dreamAfterMinutes: number;
-  /** 自定义梦境类型词，逗号分隔；留空则用 messages.json 里的（缺省内置）。 */
+  /** 一夜最多几次梦。 */
   dreamMaxPerNight: number;
-  /** 梦的小本本路径（相对 Coo 的工作区）；留空则不提示。 */
+  /** 自定义梦境类型词，逗号分隔；留空则用 messages.json 里的（缺省内置）。 */
   dreamTypes: string;
-  /** 主循环忙时先不叫醒。 */
+  /** 梦的小本本路径（相对 Coo 的工作区）；留空则不提示。 */
   dreamDiary: string;
+  /** 主循环忙时先不叫醒。 */
   onlyWhenIdle: boolean;
   /** 搭话唤醒时按概率附一句用户写的念头。默认关。 */
   thoughtsEnabled: boolean;
@@ -135,12 +140,31 @@ export const SETTINGS_DEFAULTS: RhythmSettings = {
 
 /** 数值键的取值范围：面板与引擎共用这一份，避免「填了 5、实际按 10 跑」这种静默夹取。 */
 export const SETTINGS_RANGES = {
+  quietMinutes: [0, 720],
+  maxRounds: [0, 20],
+  maxRoundsBackup: [0, 20],
   jitter: [0, 0.5],
+  dailyCap: [0, 96],
+  willingnessMaxMinutes: [60, 720],
+  skipChance: [0, 1],
+  bedtimeGraceMinutes: [0, 60],
+  sleepJitterMinutes: [0, 120],
+  wakeGapMinutes: [1, 240],
   wakeHintSeconds: [10, 300],
+  contextStaleMinutes: [0, 1440],
+  awayIdleMinutes: [1, 240],
+  dreamChance: [0, 1],
   dreamAfterMinutes: [10, 720],
   dreamMaxPerNight: [1, 3],
   thoughtChance: [0, 1],
 } as const;
+
+/** 这些键必须是整数（保存/归一化时向下取整）。 */
+export const SETTINGS_INTEGER_KEYS = new Set<keyof RhythmSettings>([
+  'quietMinutes', 'maxRounds', 'maxRoundsBackup', 'dailyCap', 'willingnessMaxMinutes',
+  'bedtimeGraceMinutes', 'sleepJitterMinutes', 'wakeGapMinutes', 'wakeHintSeconds',
+  'contextStaleMinutes', 'awayIdleMinutes', 'dreamAfterMinutes', 'dreamMaxPerNight',
+]);
 
 const NOTE =
   '本文件是「作息」自己的设置。改完保存即可，下一拍（最多 5 秒）生效，不需要重启。'
@@ -199,9 +223,10 @@ const TEXT_LIMIT: Partial<Record<keyof RhythmSettings, number>> = {
   thoughtsHolidays: 600,
 };
 
-function pickOne(key: keyof RhythmSettings, value: unknown): { ok: boolean; value?: unknown } {
+function pickOne(key: keyof RhythmSettings, value: unknown): { ok: boolean; value?: unknown; reason?: string } {
   if (NUMBER_KEYS.has(key)) {
     if (typeof value !== 'number' || !Number.isFinite(value)) return { ok: false };
+    if (SETTINGS_INTEGER_KEYS.has(key)) return { ok: true, value: Math.floor(value) };
     return { ok: true, value };
   }
   if (BOOLEAN_KEYS.has(key)) {
@@ -210,8 +235,11 @@ function pickOne(key: keyof RhythmSettings, value: unknown): { ok: boolean; valu
   }
   if (typeof value !== 'string') return { ok: false };
   const limit = TEXT_LIMIT[key] ?? 200;
-  // 换行会把一行设置变成两行：正文与日志都按单行处理，这里先压平
-  return { ok: true, value: value.replace(/\s+/g, ' ').trim().slice(0, limit) };
+  // 换行会把一行设置变成两行：正文与日志都按单行处理，这里先压平。
+  // 超长直接报错、不替用户截断——截断可能把时段或日期切坏，看着保存成功其实丢了。
+  const flat = value.replace(/\s+/g, ' ').trim();
+  if (flat.length > limit) return { ok: false, reason: `${key} is longer than ${limit} characters` };
+  return { ok: true, value: flat };
 }
 
 /**
@@ -225,14 +253,15 @@ export function normalizeSettings(raw: unknown): { settings: RhythmSettings; pro
   const unknown: string[] = [];
   for (const [name, value] of Object.entries(bag)) {
     if (name === 'version' || name === '_note') continue;
-    if (!(name in SETTINGS_DEFAULTS)) {
+    if (!Object.hasOwn(SETTINGS_DEFAULTS, name)) {
       unknown.push(name);
       continue;
     }
     const key = name as keyof RhythmSettings;
     const picked = pickOne(key, value);
     if (!picked.ok) {
-      problems.push(`${name} must be a ${NUMBER_KEYS.has(key) ? 'number' : BOOLEAN_KEYS.has(key) ? 'boolean' : 'string'}`);
+      problems.push(picked.reason
+        ?? `${name} must be a ${NUMBER_KEYS.has(key) ? 'number' : BOOLEAN_KEYS.has(key) ? 'boolean' : 'string'}`);
       continue;
     }
     // @ts-expect-error 逐键写入，类型由上面的键分组保证
@@ -253,6 +282,8 @@ export interface LoadedSettings {
   migrated: string[];
   /** 文件是这次新建的。 */
   created: boolean;
+  /** 文件在，但这次读不出来（权限/被占用）；调用方应保留内存里的旧设置。 */
+  unreadable?: boolean;
 }
 
 /**
@@ -263,8 +294,15 @@ export function loadSettings(file: string, legacy: unknown = null): LoadedSettin
   const problems: string[] = [];
   const migrated: string[] = [];
   if (existsSync(file)) {
+    let text: string;
     try {
-      const raw: unknown = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      text = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+    } catch (error) {
+      problems.push(`could not read settings.json: ${String(error)}`);
+      return { settings: { ...SETTINGS_DEFAULTS }, problems, migrated, created: false, unreadable: true };
+    }
+    try {
+      const raw: unknown = JSON.parse(text);
       const normalized = normalizeSettings(raw);
       // 文件里缺的键（老版本没有、或者用户删了）：先用旧配置补，缺的再落默认值。
       // 补完写回一次，用户打开文件就能看见全部可改的项。
@@ -272,7 +310,7 @@ export function loadSettings(file: string, legacy: unknown = null): LoadedSettin
       const bag = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
       let missing = 0;
       for (const key of Object.keys(SETTINGS_DEFAULTS) as (keyof RhythmSettings)[]) {
-        if (key in bag) continue;
+        if (Object.hasOwn(bag, key)) continue;
         missing += 1;
         const fromLegacy = pickOne(key, legacyBag[key]);
         if (!fromLegacy.ok) continue;
@@ -323,7 +361,8 @@ function legacyObject(legacy: unknown): Record<string, unknown> {
 function writeQuietly(file: string, settings: RhythmSettings, problems: string[]): void {
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeJsonAtomic(file, { version: 1, _note: NOTE, ...settings });
+    const result = writeJsonAtomic(file, { version: 1, _note: NOTE, ...settings });
+    if (result.error) problems.push(`could not write settings.json: ${result.error}`);
   } catch (error) {
     problems.push(`could not write settings.json: ${String(error)}`);
   }

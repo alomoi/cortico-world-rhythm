@@ -41,6 +41,7 @@ import {
   checkMessage,
   checkWillingLine,
   DEFAULT_MESSAGES,
+  dropDiarySection,
   fillTemplate,
   HINT_KINDS,
   loadMessages,
@@ -71,7 +72,7 @@ import { awaySentence, nudgeText, type ModelLanguage, type NudgeQuote } from './
 import { detectPresence, UNKNOWN_PRESENCE, type Presence } from './presence.ts';
 import { appendDebugLine, pluginVersion, writeDiagnostics } from './diagnostics.ts';
 import { loadState, localDayKey, saveState, stateFilePath, writeJsonAtomic, type RhythmState } from './state.ts';
-import { loadSettings, parseDreamTypes, saveSettings, settingsPath, SETTINGS_DEFAULTS, SETTINGS_RANGES, type RhythmSettings } from './settings.ts';
+import { loadSettings, parseDreamTypes, saveSettings, settingsPath, SETTINGS_DEFAULTS, SETTINGS_INTEGER_KEYS, SETTINGS_RANGES, type RhythmSettings } from './settings.ts';
 import { rhythmPanels } from './panel-model.ts';
 import { uiText, type LampInfo } from './ui-text.ts';
 import { formatClock, matchWindow, minutesOfDay, minutesUntilWindowEnd, parseWindowList, type ClockWindow } from './windows.ts';
@@ -240,10 +241,23 @@ export class RhythmWorld implements World {
    * 只有「开了口又没人回」才计入退避；安静地结束、或去查资料都不算。
    */
   private attempt: { at: number; spoke: boolean; replied: boolean; calls: string[] } | null = null;
+  /**
+   * 这一次唤醒投递前需要回滚的快照：render 返回 null 或宿主丢弃事件时，
+   * 把预记的轮次/今日次数/上次唤醒时刻/念头抽选结果都退回去。
+   */
+  private nudgeRollback: {
+    rounds: number;
+    nudgesToday: number;
+    lastNudgeAt: number;
+    lastThought: string | null;
+    lastThoughtAt: string | null;
+    lastThoughtOutcome: 'picked' | 'skipped' | null;
+  } | null = null;
   /** 从流里抓到的「它最近说了什么」（覆盖微信这类不落 self 事件的渠道）。 */
   private lastSaid: { at: number; text: string; channel: string } | null = null;
   /** 渠道表（别名 + 可信发信人）：`<dataDir>/rhythm/channels.json`。 */
   private channelsTable: ChannelTable = { version: 1, _note: '', channels: [] };
+  private channelProblems: string[] = [];
   /** 本插件的设置：`<dataDir>/rhythm/settings.json`（改完下一拍生效）。 */
   private settings: RhythmSettings = SETTINGS_DEFAULTS;
   /** 设置文件的时间戳 + 大小，用来判断「用户改过没有」。 */
@@ -279,11 +293,19 @@ export class RhythmWorld implements World {
    * 有插件推过用户消息，它的说话工具（如 `qq_send`）就能被自动认出来，不用人工登记。
    */
   private channelPrefixes = new Set<string>();
+  /** 校验过的时区；非法时退回系统时区（空串），避免每拍 Intl 抛 RangeError。 */
+  private timezone = '';
 
   constructor(private readonly opts: RhythmOptions) {
+    try {
+      if (opts.timezone) new Intl.DateTimeFormat('en-US', { timeZone: opts.timezone }).format(new Date());
+      this.timezone = opts.timezone;
+    } catch {
+      this.timezone = '';
+    }
     this.state = {
       version: 1,
-      dayKey: localDayKey(opts.timezone, Date.now()),
+      dayKey: localDayKey(this.timezone, Date.now()),
       nudgesToday: 0,
       rounds: 0,
       unanswered: 0,
@@ -362,8 +384,18 @@ export class RhythmWorld implements World {
         const values: Record<string, unknown> = { ...this.settings };
         for (const [key, value] of Object.entries(patch)) {
           // 只认自己认识的键：面板不该成为往 settings.json 里塞任意东西的通道。
-          if (!(key in SETTINGS_DEFAULTS)) continue;
+          if (!Object.hasOwn(SETTINGS_DEFAULTS, key)) continue;
           values[key] = value;
+        }
+        // 时段格式在保存时就校验：保存成功却永远不生效是最难查的那种问题。
+        for (const key of ['sleepWindow', 'restWindows', 'thoughtsWindow'] as const) {
+          if (key === 'thoughtsWindow' && values.thoughtsOffPeak === true) continue;
+          const raw = values[key];
+          if (typeof raw !== 'string' || raw.trim() === '') continue;
+          const parsed = parseWindowList(raw);
+          if (parsed.errors.length) {
+            return { ok: false, problems: parsed.errors.map((error) => `${key}: ${error}`) };
+          }
         }
         // 「最多唤醒几次」与搭话意愿互斥：意愿开着时它按 0（不限）生效，
         // 用户填过的数字搬进 maxRoundsBackup，关掉意愿时再填回去。
@@ -385,7 +417,7 @@ export class RhythmWorld implements World {
         for (const [key, [min, max]] of Object.entries(SETTINGS_RANGES)) {
           const raw = values[key];
           if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
-          const next = Math.min(max, Math.max(min, raw));
+          const next = Math.min(max, Math.max(min, SETTINGS_INTEGER_KEYS.has(key as keyof RhythmSettings) ? Math.floor(raw) : raw));
           if (next === raw) continue;
           values[key] = next;
           notes.push(this.rangeNote(key, min, max, next));
@@ -404,7 +436,7 @@ export class RhythmWorld implements World {
         const values: Record<string, unknown> = { ...this.settings };
         let reset = 0;
         for (const key of keys) {
-          if (typeof key !== 'string' || !(key in SETTINGS_DEFAULTS)) continue;
+          if (typeof key !== 'string' || !Object.hasOwn(SETTINGS_DEFAULTS, key)) continue;
           values[key] = fallback[key];
           reset += 1;
         }
@@ -417,7 +449,8 @@ export class RhythmWorld implements World {
         return { ok: true, reset };
       }
       case 'channels.save': {
-        const rows = Array.isArray(args[0]) ? args[0] : [];
+        if (!Array.isArray(args[0])) return { ok: false, problems: ['渠道表格式不对'] };
+        const rows = args[0];
         const saved = saveChannels(channelsPath(this.opts.dataDir), { version: 1, channels: rows });
         if (saved.problems.length) return { ok: false, problems: saved.problems };
         this.loadChannelTable();
@@ -450,11 +483,17 @@ export class RhythmWorld implements World {
         }
         let willing: string[] | undefined;
         if (Array.isArray(patch.willing)) {
-          const lines = patch.willing.filter((value): value is string => typeof value === 'string');
-          lines.forEach((line, index) => {
+          const lines: string[] = [];
+          patch.willing.forEach((line, index) => {
+            if (typeof line !== 'string') {
+              problems.push(`willing ${index + 1}: 必须是文字`);
+              return;
+            }
+            lines.push(line);
             const bad = checkWillingLine(line);
             if (bad.length > 0) problems.push(`willing ${index + 1}: ${bad.join('，')}`);
           });
+          if (lines.length === 0 || lines.length > 4) problems.push('willing: 需要 1–4 行');
           if (problems.length === 0) willing = lines.map((line) => line.trim());
         }
         if (problems.length > 0) return { ok: false, problems };
@@ -466,7 +505,7 @@ export class RhythmWorld implements World {
         return { ok: true };
       }
       case 'text.reset': {
-        // 「恢复默认值」只把这五条与四句意愿换回出厂那份，另一种语言不动。
+        // 「恢复默认值」只把这五条提示、一句记日志提醒与四句意愿换回出厂那份，另一种语言不动。
         const language = this.opts.language();
         const factory = DEFAULT_MESSAGES[language];
         const texts: Partial<Record<HintKind, string>> = {};
@@ -479,7 +518,11 @@ export class RhythmWorld implements World {
       }
       case 'thoughts.save': {
         // 念头清单：一行一条；空行忽略、去重；超量/超长拒收。
-        const { items, problems } = parseThoughts(args[0]);
+        const payload = args[0];
+        if (typeof payload !== 'string' && !Array.isArray(payload)) {
+          return { ok: false, problems: ['念头清单格式不对'] };
+        }
+        const { items, problems } = parseThoughts(payload);
         if (problems.length > 0) return { ok: false, problems };
         const failed = saveThoughts(thoughtsPath(this.opts.dataDir), items);
         if (failed.length > 0) return { ok: false, problems: failed };
@@ -589,7 +632,7 @@ export class RhythmWorld implements World {
         // 这样说明里不必再罗列一大串词。
         dreamTypes: this.effectiveDreamTypesText(),
       },
-      problems: [...this.settingsProblems, ...this.messageProblems],
+      problems: [...this.settingsProblems, ...this.messageProblems, ...this.channelProblems, ...this.readThoughts().problems],
       paths: {
         settings: settingsPath(this.opts.dataDir),
         channels: channelsPath(this.opts.dataDir),
@@ -617,12 +660,25 @@ export class RhythmWorld implements World {
   }
 
   async start(host: WorldHost): Promise<void> {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
     this.host = host;
     const now = Date.now();
-    const dayKey = localDayKey(this.opts.timezone, now);
+    const dayKey = localDayKey(this.timezone, now);
     const { state, error } = loadState(stateFilePath(this.opts.dataDir), dayKey);
     this.state = state;
     this.attempt = null;
+    this.nudgeRollback = null;
+    // 同一实例 stop→start（或宿主重复 start）时清掉上一轮的内存态，免得跨夜带到新的一轮。
+    this.graceDeadline = 0;
+    this.bedtimeAt = 0;
+    this.suppressedUntil = 0;
+    this.handoffAt = 0;
+    this.presenceCache = null;
+    this.presencePending = null;
+    this.nudgePending = false;
+    this.nudgePromise = null;
+    this.lastSaid = null;
+    this.streamCallNames.clear();
     if (error) host.log.warn('作息:状态文件读不出来，按新的一天开始', { error });
     this.warnMessageProblems();
     this.loadChannelTable();
@@ -675,7 +731,7 @@ export class RhythmWorld implements World {
     }
     // 上一夜没收尾（例如睡着了就把程序关了）：现在不在任何窗口里，就当它已经醒了，静默收尾。
     // 不补发「该醒了」——人早就醒了；也不把那一夜的被吵醒次数带到今天。
-    if (!opening && this.state.sleep.nightKey) {
+    if (opening?.kind !== 'sleep' && this.state.sleep.nightKey) {
       host.log.info('作息:上一夜已过，静默收尾', {
         night: this.state.sleep.nightKey,
         wokeCount: this.state.sleep.wokeCount,
@@ -722,12 +778,21 @@ export class RhythmWorld implements World {
     this.recallLastSaid();
     this.forgetSpeechFromQuietChannel();
     this.diag('启动', { quietMinutes: limits.quietMinutes, rounds: this.rounds, inWindow: this.lastWindow });
-    this.timer = setInterval(() => this.tick(), CHECK_EVERY_MS);
+    this.timer = setInterval(() => {
+      try {
+        this.tick();
+      } catch (error) {
+        // 定时器里抛出去会变成未捕获异常；宁可记一条 warn 等下一拍。
+        this.host?.log.warn('作息:这一拍出错，等下一拍再试', { error: String(error) });
+      }
+    }, CHECK_EVERY_MS);
   }
 
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    // 还没 start 过就 stop：根本没有运行态可存，别拿构造函数里的空状态覆盖磁盘。
+    if (!this.host) return;
     this.persist();
     this.host = null;
   }
@@ -768,9 +833,15 @@ export class RhythmWorld implements World {
       const speech = this.isSpeakTool(item.name);
       if (!this.attempt) return;
       this.host?.log.debug('作息:唤醒后的工具调用', { tool: item.name, countsAsSpeech: speech });
-      if (!speech || this.attempt.spoke) return;
+      if (!speech) return;
+      // 所有说话调用的 call_id 都要记：一轮里可能先微信失败、再用气泡成功，
+      // 回执核对要能把每一条都查一遍。spoke/replied 只记第一次开口。
+      if (id && !this.attempt.calls.includes(id)) {
+        if (this.attempt.calls.length >= 16) this.attempt.calls.shift();
+        this.attempt.calls.push(id);
+      }
+      if (this.attempt.spoke) return;
       this.attempt.spoke = true;
-      if (id) { if (this.attempt.calls.length > 16) this.attempt.calls.shift(); this.attempt.calls.push(id); }
       // 这一轮之前/期间有人说过话 → 它是在回话，不是主动搭话，退避不计
       this.attempt.replied = this.latestPersonActivity().at > this.attempt.at;
       this.host?.log.debug('作息:唤醒后开口了', { tool: item.name, replied: this.attempt.replied });
@@ -846,22 +917,22 @@ export class RhythmWorld implements World {
 
   /** 小本本标题用的完整日期：`2026-11-04 周三 04:01`（英文 `2026-11-04 04:01`）。 */
   private fullStamp(at: number): string {
-    const timezone = this.opts.timezone || undefined;
+    const timezone = this.timezone || undefined;
     const day = new Intl.DateTimeFormat('en-CA', {
       timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
     }).format(new Date(at));
-    const time = shortTime(this.opts.timezone, new Date(at));
+    const time = shortTime(this.timezone, new Date(at));
     if (this.opts.language() === 'en') return `${day} ${time}`;
     const weekday = new Intl.DateTimeFormat('zh-CN', { timeZone: timezone, weekday: 'short' }).format(new Date(at));
     return `${day} ${weekday} ${time}`;
   }
   /** 给模型看的时间戳：`11-03 周二 14:05`（英文 `11-03 14:05`）。跨日时不会只剩一个孤零零的时刻。 */
   private stamp(at: number): string {
-    const timezone = this.opts.timezone || undefined;
+    const timezone = this.timezone || undefined;
     const day = new Intl.DateTimeFormat('en-CA', {
       timeZone: timezone, month: '2-digit', day: '2-digit',
     }).format(new Date(at));
-    const time = shortTime(this.opts.timezone, new Date(at));
+    const time = shortTime(this.timezone, new Date(at));
     if (this.opts.language() === 'en') return `${day} ${time}`;
     const weekday = new Intl.DateTimeFormat('zh-CN', { timeZone: timezone, weekday: 'short' }).format(new Date(at));
     return `${day} ${weekday} ${time}`;
@@ -869,8 +940,8 @@ export class RhythmWorld implements World {
 
   /** 引用里的时间：同一天只写 HH:MM，跨天补上日期。 */
   private quoteStamp(at: number, now: number): string {
-    const sameDay = localDayKey(this.opts.timezone, at) === localDayKey(this.opts.timezone, now);
-    return sameDay ? shortTime(this.opts.timezone, new Date(at)) : this.stamp(at);
+    const sameDay = localDayKey(this.timezone, at) === localDayKey(this.timezone, now);
+    return sameDay ? shortTime(this.timezone, new Date(at)) : this.stamp(at);
   }
   /**
    * 渠道名：`clawbridge.message` → `微信`。
@@ -960,8 +1031,10 @@ export class RhythmWorld implements World {
         const item = record.item;
         if (!item || item.type !== 'function_call_output' || !item.call_id || !wanted.has(item.call_id)) continue;
         const text = typeof item.output === 'string' ? item.output : JSON.stringify(item.output ?? '');
-        if (FAILURE_MARKERS.some((marker) => text.includes(marker))) {
-          if (!failed) failed = text.slice(0, 60);
+        const marker = FAILURE_MARKERS.find((one) => text.includes(one));
+        if (marker) {
+          // 只记命中的失败标记，不把回执原文（可能带聊天正文）写进日志。
+          if (!failed) failed = marker;
           continue;
         }
         // 有回执、且没有失败字样：这条确实送到了
@@ -1083,6 +1156,7 @@ export class RhythmWorld implements World {
       factor: this.willingnessFactor(this.limits()),
       waitedMin: Math.max(1, Math.round((Date.now() - attempt.at) / 60_000)),
     });
+    this.persist();
   }
 
   /**
@@ -1107,9 +1181,14 @@ export class RhythmWorld implements World {
   onEventsSettled(events: readonly EventEnvelope[], outcome: 'delivered' | 'discarded'): void {
     const mine = events.filter((event) => event.type === NUDGE_TYPE);
     if (!mine.length) return;
+    if (outcome === 'delivered') {
+      this.nudgeRollback = null;
+    } else if (!this.rollbackNudge()) {
+      // 没有快照（旧路径）时至少退回今日计数；nudgeRollback 存在时整组退回。
+      this.state.nudgesToday = Math.max(0, this.state.nudgesToday - 1);
+    }
     this.state.lastOutcome = outcome;
     this.state.lastOutcomeAt = new Date().toISOString();
-    if (outcome === 'discarded') this.state.nudgesToday = Math.max(0, this.state.nudgesToday - 1);
     this.host?.log.info('作息:唤醒结果', { outcome, count: mine.length, nudgesToday: this.state.nudgesToday });
     this.persist();
   }
@@ -1117,41 +1196,41 @@ export class RhythmWorld implements World {
   private limits(): Limits {
     const s = this.settings;
     return {
-      quietMinutes: numberIn(s.quietMinutes, 45, 0, 720),
+      quietMinutes: Math.floor(numberIn(s.quietMinutes, 45, ...SETTINGS_RANGES.quietMinutes)),
       // 0 表示不限；正数即上限，没有额外的数字上限
-      maxRounds: Math.max(0, Math.floor(numberIn(s.maxRounds, 0, 0, Number.MAX_SAFE_INTEGER))),
+      maxRounds: Math.max(0, Math.floor(numberIn(s.maxRounds, 0, ...SETTINGS_RANGES.maxRounds))),
       jitter: numberIn(s.jitter, 0.2, ...SETTINGS_RANGES.jitter),
-      dailyCap: Math.floor(numberIn(s.dailyCap, 8, 0, 1000)),
+      dailyCap: Math.floor(numberIn(s.dailyCap, 8, ...SETTINGS_RANGES.dailyCap)),
       willingnessEnabled: s.willingnessEnabled === true,
-      willingnessMaxMinutes: Math.floor(numberIn(s.willingnessMaxMinutes, 480, 60, 720)),
+      willingnessMaxMinutes: Math.floor(numberIn(s.willingnessMaxMinutes, 480, ...SETTINGS_RANGES.willingnessMaxMinutes)),
       willingnessHint: s.willingnessHint !== false,
       debug: this.opts.cfg.debug === true,
-      skipChance: numberIn(s.skipChance, 0, 0, 1),
+      skipChance: numberIn(s.skipChance, 0, ...SETTINGS_RANGES.skipChance),
       sleepHint: s.sleepHint !== false,
-      bedtimeGraceMinutes: Math.floor(numberIn(s.bedtimeGraceMinutes, DEFAULT_BEDTIME_GRACE_MINUTES, 0, 60)),
-      sleepJitterMinutes: Math.floor(numberIn(s.sleepJitterMinutes, 15, 0, 120)),
+      bedtimeGraceMinutes: Math.floor(numberIn(s.bedtimeGraceMinutes, DEFAULT_BEDTIME_GRACE_MINUTES, ...SETTINGS_RANGES.bedtimeGraceMinutes)),
+      sleepJitterMinutes: Math.floor(numberIn(s.sleepJitterMinutes, 15, ...SETTINGS_RANGES.sleepJitterMinutes)),
       wakeHint: s.wakeHint !== false,
-      wakeGapMinutes: Math.floor(numberIn(s.wakeGapMinutes, 30, 1, 240)),
+      wakeGapMinutes: Math.floor(numberIn(s.wakeGapMinutes, 30, ...SETTINGS_RANGES.wakeGapMinutes)),
       wakeHintSeconds: Math.floor(numberIn(s.wakeHintSeconds, DEFAULT_WAKE_HINT_SECONDS, ...SETTINGS_RANGES.wakeHintSeconds)),
       verifySpeakReceipts: this.adv('verifySpeakReceipts', false) === true,
       dryRun: this.adv('dryRun', false) === true,
       contextAware: s.contextAware !== false,
       contextQuotes: s.contextQuotes !== false,
-      contextStaleMinutes: Math.floor(numberIn(s.contextStaleMinutes, 120, 0, 1440)),
+      contextStaleMinutes: Math.floor(numberIn(s.contextStaleMinutes, 120, ...SETTINGS_RANGES.contextStaleMinutes)),
       awayDetection: s.awayDetection !== false,
-      awayIdleMinutes: Math.floor(numberIn(s.awayIdleMinutes, 30, 1, 720)),
+      awayIdleMinutes: Math.floor(numberIn(s.awayIdleMinutes, 30, ...SETTINGS_RANGES.awayIdleMinutes)),
       pauseWhenLocked: s.pauseWhenLocked === true,
       awayHint: s.awayHint !== false,
       awayIdleProbe: s.awayIdleProbe === true,
       dreamEnabled: s.dreamEnabled === true,
-      dreamChance: numberIn(s.dreamChance, 0.3, 0, 1),
+      dreamChance: numberIn(s.dreamChance, 0.3, ...SETTINGS_RANGES.dreamChance),
       dreamAfterMinutes: Math.floor(numberIn(s.dreamAfterMinutes, 60, ...SETTINGS_RANGES.dreamAfterMinutes)),
       dreamMaxPerNight: Math.floor(numberIn(s.dreamMaxPerNight, 1, ...SETTINGS_RANGES.dreamMaxPerNight)),
-      dreamDiary: typeof s.dreamDiary === 'string' ? s.dreamDiary.trim() : 'workspace/partner/dreams.md',
+      dreamDiary: typeof s.dreamDiary === 'string' ? s.dreamDiary.trim() : 'partner/dreams.md',
       knownChannelsOnly: this.adv('knownChannelsOnly', false) === true,
       onlyWhenIdle: s.onlyWhenIdle !== false,
       thoughtsEnabled: s.thoughtsEnabled === true,
-      thoughtChance: numberIn(s.thoughtChance, 0.5, 0, 1),
+      thoughtChance: numberIn(s.thoughtChance, 0.5, ...SETTINGS_RANGES.thoughtChance),
       thoughtsWindow: typeof s.thoughtsWindow === 'string' ? s.thoughtsWindow : '',
       thoughtsOffPeak: s.thoughtsOffPeak === true,
       thoughtsHolidays: typeof s.thoughtsHolidays === 'string' ? s.thoughtsHolidays : '',
@@ -1200,7 +1279,7 @@ export class RhythmWorld implements World {
 
   /** 当前是否处在不唤醒的时段。 */
   private currentWindow(nowMs: number): { kind: 'sleep' | 'rest'; window: ClockWindow } | null {
-    const minute = minutesOfDay(nowMs, this.opts.timezone);
+    const minute = minutesOfDay(nowMs, this.timezone);
     // 睡眠时段按「这一刻往前推到的那个起点」算，末端再加上「该醒了」的浮动。
     for (const sleep of this.sleepWindows) {
       const bounds = this.sleepWindowBounds(sleep, nowMs);
@@ -1218,7 +1297,7 @@ export class RhythmWorld implements World {
   /** 「HH:MM-HH:MM」，按浮动后的真实起止。 */
   private sleepWindowLabel(window: ClockWindow, nowMs: number): string {
     const bounds = this.sleepWindowBounds(window, nowMs);
-    return `${formatClock(minutesOfDay(bounds.startAt, this.opts.timezone))}-${formatClock(minutesOfDay(bounds.endAt, this.opts.timezone))}`;
+    return `${formatClock(minutesOfDay(bounds.startAt, this.timezone))}-${formatClock(minutesOfDay(bounds.endAt, this.timezone))}`;
   }
 
   private sleepWindowBounds(window: ClockWindow, nowMs: number): { startAt: number; endAt: number; bedtimeAt: number } {
@@ -1232,10 +1311,10 @@ export class RhythmWorld implements World {
 
   /** 这一夜的身份：睡眠时段开始那天的本地日期。 */
   private nightKeyOf(window: ClockWindow, nowMs: number): string {
-    const minute = minutesOfDay(nowMs, this.opts.timezone);
+    const minute = minutesOfDay(nowMs, this.timezone);
     return minute >= window.start
-      ? localDayKey(this.opts.timezone, nowMs)
-      : localDayKey(this.opts.timezone, nowMs - 24 * 3_600_000);
+      ? localDayKey(this.timezone, nowMs)
+      : localDayKey(this.timezone, nowMs - 24 * 3_600_000);
   }
 
   /**
@@ -1297,7 +1376,7 @@ export class RhythmWorld implements World {
       windowEndsAt: windowNow
         ? formatClock(minutesOfDay(windowNow.kind === 'sleep'
           ? this.sleepWindowBounds(windowNow.window, now).endAt
-          : this.windowStartAt(windowNow.window, now) + (((windowNow.window.end - windowNow.window.start) + 1440) % 1440) * 60_000, this.opts.timezone))
+          : this.windowStartAt(windowNow.window, now) + (((windowNow.window.end - windowNow.window.start) + 1440) % 1440) * 60_000, this.timezone))
         : null,
       shadow: limits.dryRun,
     };
@@ -1326,6 +1405,8 @@ export class RhythmWorld implements World {
     if (event.type.endsWith(SELF_SUFFIX)) return false;
     // 渠道回执（qq-official.sent / clawbridge.delivered）是它自己发出去的，不是有人在跟它说话
     if (/\.(sent|delivered|failed|attempt)$/.test(event.type)) return false;
+    // 约定的「这条没发出去」事件（<渠道>.send-failed）同样不是人回来了。
+    if (event.type.endsWith('.send-failed')) return false;
     // 有的渠道把「它自己发出去的那句」也当普通消息回灌（qq-final 的 qq.message + meta.self）。
     // 那是它自己的话，不是有人在跟它说话。
     const meta = (event.meta ?? {}) as Record<string, unknown>;
@@ -1575,7 +1656,7 @@ export class RhythmWorld implements World {
 
   /** 这一夜窗口开始的时刻（epoch ms），按部署时区算。 */
   private windowStartAt(window: ClockWindow, nowMs: number): number {
-    const minute = minutesOfDay(nowMs, this.opts.timezone);
+    const minute = minutesOfDay(nowMs, this.timezone);
     // 只往回拨「窗口开始到此刻」的分钟数，不碰「现在几点」——跨时区也不会算歪。
     const elapsed = ((minute - window.start) + 1440) % 1440;
     return nowMs - elapsed * 60_000;
@@ -1647,6 +1728,13 @@ export class RhythmWorld implements World {
         wokeCount: this.state.sleep.wokeCount,
         hints: { sleep: this.state.sleep.sleepHintSent, wake: this.state.sleep.wakeHintSent },
       });
+      // 睡一觉：未回应次数减半（最少 1），别带着一整夜的递减进第二天。
+      // 只算睡眠时段；休息时段只是不唤醒，不能算「睡了一觉」。
+      if (this.state.unanswered > 0) {
+        const before = this.state.unanswered;
+        this.state.unanswered = Math.max(1, Math.floor(before / 2));
+        host?.log.info('作息:睡醒，搭话意愿回落一半', { from: before, to: this.state.unanswered });
+      }
       this.state.sleep = {
         nightKey: null,
         sleepHintSent: false,
@@ -1660,12 +1748,6 @@ export class RhythmWorld implements World {
         dreams: [],
       };
       this.persist();
-    }
-    // 睡一觉：未回应次数减半（最少 1），别带着一整夜的递减进第二天。
-    if (this.state.unanswered > 0) {
-      const before = this.state.unanswered;
-      this.state.unanswered = Math.max(1, Math.floor(before / 2));
-      host?.log.info('作息:睡醒，搭话意愿回落一半', { from: before, to: this.state.unanswered });
     }
     // 无论 sleep 还是 rest：安静与轮次都从头开始，避免时段结束整点立刻跳出来。
     this.lastActivitySeen = now;
@@ -1698,23 +1780,43 @@ export class RhythmWorld implements World {
       this.host?.log.info('作息:今夜不做梦', { roll: Number(roll.toFixed(3)), chance });
       return;
     }
-    const nowMinute = minutesOfDay(now, this.opts.timezone);
-    const earliest = window.start + limits.dreamAfterMinutes;
-    const latest = window.start + duration - 60;
-    const span = Math.max(1, latest - earliest);
-    const targetMinute = earliest + Math.floor(random() * span);
-    const delta = ((targetMinute - nowMinute) + 1440) % 1440;
-    const custom = parseDreamTypes(this.settings.dreamTypes).types;
-    const types = custom.length > 0 ? custom : this.readMessages()[this.opts.language()].dreamTypes;
-    const rawType = types[Math.min(types.length - 1, Math.floor(random() * types.length))] ?? '梦';
-    const type = fillTemplate(rawType, { user: this.personLabel() });
-    this.state.sleep.dreamPlan = { at: now + delta * 60_000, type };
+    const bounds = this.sleepWindowBounds(window, now);
+    const earliest = bounds.startAt + limits.dreamAfterMinutes * 60_000;
+    const latest = bounds.endAt - 60 * 60_000;
+    if (latest <= Math.max(earliest, now)) {
+      // 晚入睡/重启到中段时，可能已经没有「入睡后 dreamAfterMinutes + 尾部留 60 分钟」的空间了。
+      // 这时不排跨到明天的假计划，直接记一笔说清楚。
+      this.host?.log.info('作息:今夜没有可做梦的时段', {
+        earliest: new Date(earliest).toISOString(),
+        latest: new Date(latest).toISOString(),
+      });
+      return;
+    }
+    let at = this.randomDreamAt(earliest, latest, random);
+    // 初选目标已经过去（晚入睡/重启到中段）：改在剩余时段里重选，不把计划回绕到 24 小时后。
+    if (at <= now) at = this.randomDreamAt(now + 60_000, latest, random);
+    const type = this.dreamTypeFor(random);
+    this.state.sleep.dreamPlan = { at, type };
     this.host?.log.info('作息:安排了一场梦', {
       at: new Date(this.state.sleep.dreamPlan.at).toISOString(),
       type,
       roll: Number(roll.toFixed(3)),
       chance,
     });
+  }
+
+  private dreamTypeFor(random: () => number): string {
+    const custom = parseDreamTypes(this.settings.dreamTypes).types;
+    const types = custom.length > 0 ? custom : this.readMessages()[this.opts.language()].dreamTypes;
+    const rawType = types[Math.min(types.length - 1, Math.floor(random() * types.length))] ?? '梦';
+    return fillTemplate(rawType, { user: this.personLabel() });
+  }
+
+  /** 在 [earliest, latest) 里随机挑一个整分钟时刻；没有空间时放到 earliest。 */
+  private randomDreamAt(earliest: number, latest: number, random: () => number): number {
+    const spanMinutes = Math.floor((latest - earliest) / 60_000);
+    if (spanMinutes <= 0) return earliest;
+    return earliest + Math.floor(random() * spanMinutes) * 60_000;
   }
 
   /**
@@ -1732,12 +1834,13 @@ export class RhythmWorld implements World {
     }
     if (limits.onlyWhenIdle && this.phaseState !== 'idle') return;
 
+    const windowNow = this.currentWindow(now);
     const quietMinutes = Math.max(0, (now - this.lastActivitySeen) / 60_000);
     if (quietMinutes < limits.dreamAfterMinutes) {
-      const windowNow = this.currentWindow(now);
       const needDelay = Math.ceil((this.lastActivitySeen + limits.dreamAfterMinutes * 60_000 - now) / 60_000);
-      const maxDelay = windowNow
-        ? minutesUntilWindowEnd(minutesOfDay(now, this.opts.timezone), windowNow.window) - 60
+      // 用带「醒来浮动」的真实 endAt 算剩余，不能用配置里那个整点。
+      const maxDelay = windowNow && windowNow.kind === 'sleep'
+        ? Math.floor((this.sleepWindowBounds(windowNow.window, now).endAt - now) / 60_000) - 60
         : -1;
       if (windowNow && needDelay > 0 && needDelay <= maxDelay) {
         const at = this.lastActivitySeen + limits.dreamAfterMinutes * 60_000;
@@ -1759,9 +1862,28 @@ export class RhythmWorld implements World {
     this.state.sleep.dreams.push({ at: now, type: plan.type, text: '' });
     // 跨夜留一份，状态页的「上次梦境」用它（`sleep.dreams` 只活到下一次入夜）。
     this.state.lastDream = { at: now, type: plan.type };
+    // 一夜允许多次梦时，梦完再排下一场；最早也要再安静 dreamAfterMinutes，窗口尾部留 60 分钟。
+    if (limits.dreamEnabled && this.state.sleep.dreams.length < limits.dreamMaxPerNight
+      && windowNow && windowNow.kind === 'sleep') {
+      const bounds = this.sleepWindowBounds(windowNow.window, now);
+      const latest = bounds.endAt - 60 * 60_000;
+      const earliest = now + limits.dreamAfterMinutes * 60_000;
+      if (latest > earliest) {
+        const random = this.opts.random ?? Math.random;
+        const at = this.randomDreamAt(earliest, latest, random);
+        const type = this.dreamTypeFor(random);
+        this.state.sleep.dreamPlan = { at, type };
+        this.host?.log.info('作息:又安排了一场梦', {
+          at: new Date(at).toISOString(),
+          type,
+          count: this.state.sleep.dreams.length + 1,
+        });
+      }
+    }
     // 先落盘再投提示：宿主收到提示就可能立刻结束这一轮，晚一步写就丢了这条记录。
     this.persist();
-    this.diag('做梦', { type: plan.type });
+    // 梦境类型词可能来自用户自定义，诊断包只记「做了一场梦」。
+    this.diag('做梦', {});
     this.sendHint('dream', now, { type: plan.type, diary: limits.dreamDiary, date: this.fullStamp(now) });
     this.host?.log.info('作息:做梦', { type: plan.type, phase: this.phaseState, quietMinutes: Math.floor(quietMinutes) });
   }
@@ -1844,7 +1966,7 @@ export class RhythmWorld implements World {
     if (!limits.thoughtsWindow.trim()) return true;
     const parsed = parseWindowList(limits.thoughtsWindow);
     if (parsed.errors.length || parsed.windows.length === 0) return false;
-    return matchWindow(minutesOfDay(now, this.opts.timezone), parsed.windows) !== null;
+    return matchWindow(minutesOfDay(now, this.timezone), parsed.windows) !== null;
   }
 
   /**
@@ -1905,6 +2027,12 @@ export class RhythmWorld implements World {
   private reloadSettings(migrate: boolean): void {
     const file = settingsPath(this.opts.dataDir);
     const loaded = loadSettings(file, migrate ? this.legacySection() : null);
+    if (loaded.unreadable && !migrate) {
+      // 瞬时读失败（被杀软/锁占用）不能把内存里的用户设置整个换成默认值；
+      // 也不更新 stamp，下一拍还会再试。
+      this.host?.log.warn('作息:设置文件暂时读不出来，先沿用内存里的设置', { problems: loaded.problems });
+      return;
+    }
     this.settings = loaded.settings;
     this.settingsProblems = loaded.problems;
     this.settingsMigrated = loaded.migrated;
@@ -1942,7 +2070,11 @@ export class RhythmWorld implements World {
   private refreshSettings(): void {
     const file = settingsPath(this.opts.dataDir);
     const stamp = this.settingsFileStamp(file);
-    if (!stamp) return;
+    if (!stamp) {
+      // 文件被删了：重新生成一份默认值（原来根本没有文件时不动）。
+      if (this.settingsStamp !== '') this.reloadSettings(false);
+      return;
+    }
     if (stamp !== this.settingsStamp) this.reloadSettings(false);
   }
 
@@ -1976,11 +2108,13 @@ export class RhythmWorld implements World {
     try {
       const { table, problems } = loadChannels(file);
       this.channelsTable = table;
+      this.channelProblems = problems;
       if (problems.length) {
         this.host?.log.warn('作息:渠道表有问题，这几行先按不可信处理', { problems });
       }
     } catch (error) {
       this.channelsTable = { version: 1, _note: '', channels: [] };
+      this.channelProblems = [`渠道表读不出来：${String(error)}`];
       this.host?.log.warn('作息:渠道表读不出来，只引用对话窗口里的原话', { error: String(error) });
     }
   }
@@ -2045,7 +2179,9 @@ export class RhythmWorld implements World {
     const host = this.host;
     if (!host) return;
     const limits = this.limits();
-    const template = this.readMessages()[this.opts.language()][kind];
+    const rawTemplate = this.readMessages()[this.opts.language()][kind];
+    // 梦的小本本留空：把写日记那段去掉，而不是留一个空路径让桌宠「追加写入」。
+    const template = kind === 'dream' && !vars.diary ? dropDiarySection(rawTemplate) : rawTemplate;
     const base = fillTemplate(template, {
       at: this.stamp(now),
       by: vars.by ?? '',
@@ -2081,7 +2217,7 @@ export class RhythmWorld implements World {
 
   /** 跨天清零「今日唤醒」；不重置本轮轮次（一段安静可以跨午夜）。 */
   private rollDay(now: number): void {
-    const key = localDayKey(this.opts.timezone, now);
+    const key = localDayKey(this.timezone, now);
     if (key === this.state.dayKey) return;
     this.state.dayKey = key;
     this.state.nudgesToday = 0;
@@ -2110,9 +2246,10 @@ export class RhythmWorld implements World {
     if (!fresh && cached && Date.now() - cached.at < 60_000) return cached.presence;
     if (!this.presencePending) {
       if (!this.presenceSupported()) {
-        // 这台机器没有探测实现：不开子进程，也不留下「探测失败」的假记录
+        // 这台机器没有探测实现：不开子进程，也不留下「探测失败」的假记录。
+        // 返回 unknown 而不是 undefined——调用方要读 presence.locked。
         this.presenceCache = null;
-        return;
+        return UNKNOWN_PRESENCE();
       }
       const detect = this.opts.detectPresence ?? detectPresence;
       const full = this.limits().awayIdleProbe;
@@ -2172,6 +2309,15 @@ export class RhythmWorld implements World {
     const limits = this.limits();
     const again = this.rounds > 0;
     this.settleAttempt();
+    // 投递是异步的（render 可能返回 null、宿主也可能丢弃），先把要退的账记下来。
+    this.nudgeRollback = {
+      rounds: this.rounds,
+      nudgesToday: this.state.nudgesToday,
+      lastNudgeAt: this.lastNudgeAt,
+      lastThought: this.state.lastThought,
+      lastThoughtAt: this.state.lastThoughtAt,
+      lastThoughtOutcome: this.state.lastThoughtOutcome,
+    };
     // 先拼正文（此刻的轮次是「这一次」），再自增
     const thought = this.pickThought(now, true);
     const text = this.composeNudge(now, latest, this.rounds + 1, presence, thought.text);
@@ -2197,7 +2343,8 @@ export class RhythmWorld implements World {
     });
     if (thought.outcome === 'picked' || thought.outcome === 'skipped' || thought.outcome === 'out-of-window') {
       host.log.info('作息:念头', { outcome: thought.outcome, chance: thought.chance });
-      this.diag('念头', { outcome: thought.outcome, chance: thought.chance, text: thought.text });
+      //  Diagnostic 文件可能被拿去求助：不写念头原文，只写抽选结果。
+      this.diag('念头', { outcome: thought.outcome, chance: thought.chance });
     }
     host.pushDeferred({
       type: NUDGE_TYPE,
@@ -2520,14 +2667,32 @@ export class RhythmWorld implements World {
     const windowNow = this.currentWindow(Date.now());
     const cancelled = windowNow !== null || this.latestPersonActivity().at > this.lastNudgeAt;
     if (!cancelled) return false;
-    this.rounds = Math.max(0, this.rounds - 1);
-    this.state.nudgesToday = Math.max(0, this.state.nudgesToday - 1);
-    this.persist();
+    if (!this.rollbackNudge()) {
+      this.rounds = Math.max(0, this.rounds - 1);
+      this.state.nudgesToday = Math.max(0, this.state.nudgesToday - 1);
+      this.persist();
+    }
     this.host?.log.debug('作息:排队的唤醒已作废', {
       reason: windowNow ? windowNow.kind : 'person-back',
       round: this.rounds,
       nudgesToday: this.state.nudgesToday,
     });
+    return true;
+  }
+
+  /** 撤回上一次还没投出去的唤醒（render 取消 / 宿主 discarded）。 */
+  private rollbackNudge(): boolean {
+    const snap = this.nudgeRollback;
+    if (!snap) return false;
+    this.rounds = snap.rounds;
+    this.state.nudgesToday = snap.nudgesToday;
+    this.lastNudgeAt = snap.lastNudgeAt;
+    this.state.lastThought = snap.lastThought;
+    this.state.lastThoughtAt = snap.lastThoughtAt;
+    this.state.lastThoughtOutcome = snap.lastThoughtOutcome;
+    this.attempt = null;
+    this.nudgeRollback = null;
+    this.persist();
     return true;
   }
 
@@ -2577,11 +2742,12 @@ export class RhythmWorld implements World {
       generatedAt: new Date(now).toISOString(),
       presenceSupported: this.presenceSupported(),
       platform: { os: process.platform, arch: process.arch, node: process.version },
-      timezone: this.opts.timezone,
+      timezone: this.timezone,
       // 设置文件里的全量快照（不含聊天内容）；debug 仍在宿主配置里
       config: { ...this.settings, ...this.advancedSnapshot(), debug: this.advancedSnapshot().debug },
       settings: {
-        file: settingsPath(this.opts.dataDir),
+        // 不写绝对路径（会带用户名）：诊断包给别人看时只留相对位置。
+        file: 'rhythm/settings.json',
         migrated: this.settingsMigrated,
         problems: this.settingsProblems,
       },
@@ -2599,6 +2765,14 @@ export class RhythmWorld implements World {
       // 自己上一句话的原文不进诊断文件（那是聊天正文），只留时刻与渠道。
       state: {
         ...this.state,
+        // 念头原文、梦境类型词都是可能的私人内容，不进诊断包。
+        lastThought: null,
+        lastDream: this.state.lastDream ? { at: this.state.lastDream.at } : null,
+        sleep: {
+          ...this.state.sleep,
+          dreamPlan: this.state.sleep.dreamPlan ? { at: this.state.sleep.dreamPlan.at } : null,
+          dreams: this.state.sleep.dreams.map((dream) => ({ at: dream.at })),
+        },
         lastSaid: this.state.lastSaid
           ? { at: this.state.lastSaid.at, channel: this.state.lastSaid.channel }
           : null,
@@ -2607,7 +2781,11 @@ export class RhythmWorld implements World {
         nudgesToday: this.state.nudgesToday,
         unanswered: this.state.unanswered,
         factor: this.willingnessFactor(limits),
-        wakingInMinutes: limits.maxRounds > 0 && this.rounds >= limits.maxRounds ? null : this.minutesUntilDue(limits),
+        wakingInMinutes: windowNow
+          || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
+          || (limits.dailyCap > 0 && this.state.nudgesToday >= limits.dailyCap)
+          ? null
+          : this.minutesUntilDue(limits),
       },
       log: this.debugLines.slice(-200),
     });
@@ -2638,7 +2816,7 @@ export class RhythmWorld implements World {
         asleepAt: this.state.sleep.asleepAt,
         // 浮动之后的真实起止，不是配置里那个整点。
         window: sleeping && windowNow ? this.sleepWindowLabel(windowNow.window, now) : null,
-        endsAt: sleeping && windowNow ? formatClock(minutesOfDay(this.sleepWindowBounds(windowNow.window, now).endAt, this.opts.timezone)) : null,
+        endsAt: sleeping && windowNow ? formatClock(minutesOfDay(this.sleepWindowBounds(windowNow.window, now).endAt, this.timezone)) : null,
         wokeCount: this.state.sleep.wokeCount,
         lastWokeAt: this.state.sleep.lastWokeAt,
         lastWokeBy: this.state.sleep.lastWokeBy,
@@ -2660,7 +2838,9 @@ export class RhythmWorld implements World {
         unanswered: this.state.unanswered,
         factor: this.willingnessFactor(limits),
         // 窗口里不唤醒：这时候报「还有几分钟」会让人以为马上要开口。
-        nextNudgeInMinutes: windowNow || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
+        nextNudgeInMinutes: windowNow
+          || (limits.maxRounds > 0 && this.rounds >= limits.maxRounds)
+          || (limits.dailyCap > 0 && this.state.nudgesToday >= limits.dailyCap)
           ? null
           : this.minutesUntilDue(limits),
       },

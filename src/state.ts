@@ -205,10 +205,12 @@ export function loadState(file: string, dayKey: string): { state: RhythmState; e
   }
 
   const bag = parsed as Record<string, unknown>;
+  const storedDay = typeof bag.dayKey === 'string' && bag.dayKey ? bag.dayKey : null;
   const state: RhythmState = {
     version: 1,
-    dayKey: typeof bag.dayKey === 'string' ? bag.dayKey : dayKey,
-    nudgesToday: countOf(bag.nudgesToday),
+    dayKey: storedDay ?? dayKey,
+    // 没有 dayKey 的旧/手改文件：nudgesToday 无法判断属于哪一天，宁可当今天还没叫过。
+    nudgesToday: storedDay ? countOf(bag.nudgesToday) : 0,
     rounds: countOf(bag.rounds),
     unanswered: countOf(bag.unanswered),
     lastNudgeAt: isoOf(bag.lastNudgeAt),

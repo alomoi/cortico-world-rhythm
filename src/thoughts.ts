@@ -11,8 +11,9 @@
  * 官方规则写成常量放一处；若官方改了，改 `isDeepSeekOffPeak` 即可。
  * 不联网：法定节假日由用户在设置里填日期表（`thoughtsHolidays`），按北京日期比。
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { writeJsonAtomic } from './state.ts';
 
 /** 一张清单最多几条、一条最多几个字。 */
 export const MAX_THOUGHTS = 50;
@@ -40,13 +41,20 @@ export function thoughtsPath(dataDir: string): string {
  * 超长或超量时把问题写出来（调用方拒收，不悄悄截断）。
  */
 export function parseThoughts(input: unknown): { items: string[]; problems: string[] } {
-  const raw: string[] = Array.isArray(input)
-    ? input.filter((line): line is string => typeof line === 'string')
-    : typeof input === 'string'
-      ? input.split(/\r?\n/)
-      : [];
+  const raw: string[] = [];
   const items: string[] = [];
   const problems: string[] = [];
+  if (Array.isArray(input)) {
+    for (const line of input) {
+      if (typeof line === 'string') raw.push(line);
+      else problems.push('念头清单只能是文字');
+    }
+  } else if (typeof input === 'string') {
+    raw.push(...input.split(/\r?\n/));
+  } else {
+    return { items: [], problems: ['念头清单格式不对'] };
+  }
+  if (problems.length) return { items: [], problems };
   const seen = new Set<string>();
   let count = 0;
   for (const line of raw) {
@@ -73,7 +81,8 @@ export function loadThoughts(file: string): { items: string[]; problems: string[
   if (!existsSync(file)) {
     try {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, `${JSON.stringify(DEFAULT_THOUGHTS, null, 2)}\n`, 'utf8');
+      const done = writeJsonAtomic(file, DEFAULT_THOUGHTS);
+      if (done.error) return { items: [], problems: [`could not write thoughts.json: ${done.error}`] };
     } catch (error) {
       return { items: [], problems: [`could not write thoughts.json: ${error instanceof Error ? error.message : String(error)}`] };
     }
@@ -103,7 +112,8 @@ export function saveThoughts(file: string, input: unknown): string[] {
   const bag = { version: 1 as const, _note: DEFAULT_THOUGHTS._note, items };
   try {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(bag, null, 2)}\n`, 'utf8');
+    const done = writeJsonAtomic(file, bag);
+    if (done.error) return [`could not write thoughts.json: ${done.error}`];
   } catch (error) {
     return [`could not write thoughts.json: ${error instanceof Error ? error.message : String(error)}`];
   }
