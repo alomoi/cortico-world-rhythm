@@ -383,3 +383,12 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 - 打包：`dist/cortico-world-rhythm-1.3.0-offline.zip`（449127 字节），解压含 tgz + install.bat + install.ps1 + README.md；tgz 与根目录 `cortico-world-rhythm-1.3.0.tgz` 哈希一致。
 - 实测 `install.bat`：zip 解压目录跑到 `[OK] 装好了` / `已安装版本：1.3.0`；`data/extensions/package.json` spec 变成离线 tgz 路径；再从 `dist/offline-1.3.0` 跑一遍让 spec 指回正式目录，启动后 `作息:启动`、status version 1.3.0、今日 0 次、nextNudgeAt 17:35:59。
 - 修复：1.2.2 离线脚本的版本校验残留 `1.2.0`（会报「版本不对」）；1.3.0 两处已同步。
+
+
+**2026-12-27 18:45 1.3.1：两段式设置页保存后叠块（实机反馈）**
+
+- 现象：念头页点表单「保存」后底部多刷一块设置项，之后每保存一次多一块；对话线索页同样。1.2.x 起存在，1.3.0 实机测出。
+- 根因：`mountForm` 的 `appendMode` 分支跳过 `root.replaceChildren()`，重画时却仍 `root.append(card.el)`；对话线索 / 念头都是两段式页。
+- 修法：记住 `cardEl`，`appendMode` 下重画用 `replaceWith` 原位替换。
+- 本地：假 DOM 加 `parentNode / remove / replaceWith`；新增 6 条断言；`check` PASS、`smoke` 750 条全绿。1.3.1 的 tgz 与离线 zip 已打。
+- 待真机复测：装 1.3.1 后在念头页点两次「保存」/ 对话线索页点两次「保存」，都只留一块；清单在表单下面、渠道表在最后（顺序不变）。

@@ -1,11 +1,11 @@
-# 作息（Rhythm）离线安装包 · 1.3.0
+# 作息（Rhythm）离线安装包 · 1.3.1
 
 给不方便联网的环境用：不需要 npm，不需要联网，装完重启 Coopanion 就生效。
 
 ## 包里有什么
 
 ```
-cortico-world-rhythm-1.3.0-offline.tgz   插件本体
+cortico-world-rhythm-1.3.1-offline.tgz   插件本体
 install.bat                              Windows 双击安装
 install.ps1                              PowerShell 安装（备用）
 README.md                                本文件
@@ -22,7 +22,7 @@ README.md                                本文件
 
 ## 从旧版本升级
 
-- **旧版本（市场版 1.1.x / 1.2.x / 旧离线包）**：直接跑本安装包就会替换成 1.3.0，不需要先卸载。
+- **旧版本（市场版 1.1.x / 1.2.x / 旧离线包）**：直接跑本安装包就会替换成 1.3.1，不需要先卸载。
 - **设置会自己搬**：1.1.x 的值写在 `config.json` 的 `worlds.rhythm` 里，1.2.0 起第一次启动会把它们搬进
   `data\rhythm\settings.json`，并记在 `diagnostics.json` 的 `settings.migrated` 里。1.3.0 新增的键自动补默认值
   （念头、记日志提醒默认关，不会自己开口）。

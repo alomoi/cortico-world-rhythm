@@ -3121,16 +3121,38 @@ console.log('panel: every page paints from real server data:');
       style: {},
       dataset: {},
       children: [],
+      parentNode: null,
       textContent: text,
       value: '',
       append(...items) {
         for (const item of items) {
           if (item === null || item === undefined) continue;
-          node.children.push(typeof item === 'string' ? { textContent: item, children: [] } : item);
+          const child = typeof item === 'string' ? { textContent: item, children: [] } : item;
+          if (child && typeof child === 'object') child.parentNode = node;
+          node.children.push(child);
         }
       },
-      replaceChildren(...items) { node.children = []; node.append(...items); },
-      remove() {},
+      replaceChildren(...items) {
+        for (const child of node.children) if (child && typeof child === 'object') child.parentNode = null;
+        node.children = [];
+        node.append(...items);
+      },
+      remove() {
+        const parent = node.parentNode;
+        if (!parent) return;
+        const at = parent.children.indexOf(node);
+        if (at >= 0) parent.children.splice(at, 1);
+        node.parentNode = null;
+      },
+      replaceWith(next) {
+        const parent = node.parentNode;
+        if (!parent) return;
+        const at = parent.children.indexOf(node);
+        if (at < 0) return;
+        parent.children[at] = next;
+        if (next && typeof next === 'object') next.parentNode = parent;
+        node.parentNode = null;
+      },
       querySelectorAll() { return []; },
       addEventListener() {},
       setAttribute() {},
@@ -3491,19 +3513,38 @@ console.log('panel: every page paints from real server data:');
     const savedItems = readThoughtsFile(tShell).items;
     check('thoughts ui: the save button writes the list', savedItems.join('|') === '或许可以去B站逛逛。|或许可以画幅画。', JSON.stringify(savedItems));
     check('thoughts ui: the box is redrawn without the blank line', area?.value === '或许可以去B站逛逛。\n或许可以画幅画。', JSON.stringify(area?.value));
+
+    // 回归（1.3.0 实机）：点表单的「保存」后，念头表单不该在清单下面再叠一块。
+    const findButton = (label) => {
+      let hit = null;
+      walk(tRoot, (node) => { if (typeof node.onClick === 'function' && String(node.textContent ?? '') === label) hit = node; });
+      return hit;
+    };
+    const countText = (needle) => {
+      let total = 0;
+      walk(tRoot, (node) => { if (typeof node.textContent === 'string' && node.textContent.includes(needle)) total += 1; });
+      return total;
+    };
+    findButton('保存')?.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    check('thoughts ui: saving the form leaves one settings card', countText('启用念头') === 1 && tRoot.children.length === 2, `${countText('启用念头')}/${tRoot.children.length}`);
+    check('thoughts ui: the settings card stays on top of the list', textOf(tRoot.children[0]).includes('启用念头') && textOf(tRoot.children[1]).includes('保存念头清单'), textOf(tRoot.children[0]).slice(0, 60).replace(/\n/g, ' '));
+    findButton('保存')?.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    check('thoughts ui: saving twice still leaves one settings card', countText('启用念头') === 1 && tRoot.children.length === 2, `${countText('启用念头')}/${tRoot.children.length}`);
     await tShell.world.stop();
   }
 
+  const channelsRoot = makeElement('div');
   const channelsPage = (() => {
-    const root = makeElement('div');
     const ctx = {
-      pageId: 'world:rhythm', panelId: 'channels', language: 'zh', root,
+      pageId: 'world:rhythm', panelId: 'channels', language: 'zh', root: channelsRoot,
       signal: new AbortController().signal,
       invoke: (method, args) => h.world.webUi('zh').invoke('channels', method, args ?? []),
       interval: () => ({ dispose() {} }), refresh: () => {}, own: () => {},
       ui: makeUi(),
     };
-    return pages.channels.mount(ctx).then(() => textOf(root));
+    return pages.channels.mount(ctx).then(() => textOf(channelsRoot));
   })();
   const channelsText = await channelsPage;
   check('channels: an empty table shows one blank row', channelsText.includes('还没有配过渠道') && channelsText.includes('还没见人说过话'), channelsText.slice(-160).replace(/\n/g, ' '));
@@ -3518,6 +3559,30 @@ console.log('panel: every page paints from real server data:');
     channelsText.indexOf('唤醒时带上最近对话的事实') < channelsText.indexOf('添加一行'),
     `${channelsText.indexOf('唤醒时带上最近对话的事实')}/${channelsText.indexOf('添加一行')}`,
   );
+  {
+    // 回归（1.3.0 实机）：对话线索页也是两段式，表单保存后同样不能多叠一块。
+    const walkCh = (node, visit) => {
+      visit(node);
+      for (const child of node.children ?? []) if (child && typeof child === 'object') walkCh(child, visit);
+    };
+    const countCh = (needle) => {
+      let total = 0;
+      walkCh(channelsRoot, (node) => { if (typeof node.textContent === 'string' && node.textContent.includes(needle)) total += 1; });
+      return total;
+    };
+    const findSave = () => {
+      let hit = null;
+      walkCh(channelsRoot, (node) => { if (typeof node.onClick === 'function' && String(node.textContent ?? '') === '保存') hit = node; });
+      return hit;
+    };
+    findSave()?.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    check('channels ui: saving the quote form leaves one settings card', countCh('多久算「上下文可能丢了」') === 1 && countCh('保存渠道表') === 1, `${countCh('多久算「上下文可能丢了」')}/${countCh('保存渠道表')}`);
+    check('channels ui: the cards keep their order after saving', textOf(channelsRoot.children[0]).includes('唤醒时带上最近对话的事实') && textOf(channelsRoot.children[channelsRoot.children.length - 1]).includes('保存渠道表'), `cards=${channelsRoot.children.length}`);
+    findSave()?.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    check('channels ui: saving twice still leaves one settings card', countCh('多久算「上下文可能丢了」') === 1 && countCh('保存渠道表') === 1, `${countCh('多久算「上下文可能丢了」')}/${countCh('保存渠道表')}`);
+  }
 
   h.world.channelPrefixes.add('clawbridge');
   h.world.channelPrefixes.add('desktop-pet');

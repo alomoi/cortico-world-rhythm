@@ -313,6 +313,8 @@ async function mountForm(ctx, panelId, options = {}) {
   let zeroRows = [];
   /** 被某个开关禁掉的行：开关开着时灰掉、不可编辑（值原样保留）。 */
   let disabledRows = [];
+  /** append 模式下自己那张卡片：重画时原位替换，不能越叠越多。 */
+  let cardEl = null;
 
   const message = ui.msgline('');
 
@@ -556,7 +558,14 @@ async function mountForm(ctx, panelId, options = {}) {
     if (panelId === 'away' && payload.presenceSupported === false) {
       root.append(ui.msgline(S.awayUnsupported, true));
     }
-    root.append(card.el);
+    // 念头 / 对话线索是「两段式」页：表单只占 root 里的一块，旁边还有清单或渠道表。
+    // 保存 / 恢复默认会重画，这里必须原位换掉上一块；直接 root.append 的话每按一次就多一块。
+    if (appendMode && cardEl && typeof cardEl.replaceWith === 'function') {
+      cardEl.replaceWith(card.el);
+    } else {
+      root.append(card.el);
+    }
+    cardEl = card.el;
     paintChildren();
     paintZero();
     paintDisabled();
