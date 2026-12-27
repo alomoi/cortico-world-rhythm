@@ -75,7 +75,7 @@ const ZH: PanelText = {
   },
   thoughts: {
     title: '念头',
-    description: '搭话唤醒时按概率随手带一句你写的小念头；没掷中就是轮空。念头清单在下面一格，一行一条。',
+    description: '「搭话唤醒」时按概率附加一句轻提醒，给桌宠一个类似「或许可以去B站逛逛」的小念头，轻轻推它一把。如果你的桌宠比较宅，可以试试这个功能。默认关。',
   },
   away: {
     title: '场景感知',
@@ -110,7 +110,7 @@ const EN: PanelText = {
   },
   thoughts: {
     title: 'Thoughts',
-    description: 'Attach a little whim of yours to a wake-up by chance; a missed roll means no line. One entry per line below.',
+    description: 'On a chat wake-up, attach a light nudge by chance: a small thought like "perhaps drop by that site for a bit" to give the pet a gentle push. Worth trying if your pet is a homebody. Off by default.',
   },
   away: {
     title: 'Presence',

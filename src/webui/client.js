@@ -103,7 +103,7 @@ const ZH = {
   channelsPath: '渠道表存在',
   // 念头页
   thoughtsListTitle: '念头清单',
-  thoughtsListDesc: '这些小念头只跟着「搭话唤醒」走：抽中一条就原样放在收尾句前面。一行一条，最多 50 条、每条 80 字；留空 = 不抽。',
+  thoughtsListDesc: '在这里维护送给桌宠的小念头，触发念头时将在其中随机抽取。建议按示例写「轻」文案，避免写成「死命令」。一行一条，最多 50 条、每条 80 字；留空 = 不抽。',
   thoughtsPlaceholder: '或许可以去B站逛逛。\n或许可以画幅画。',
   thoughtsSave: '保存念头清单',
   thoughtsSaved: '存好了，下一次搭话唤醒就能抽到。',
@@ -225,7 +225,7 @@ const EN = {
   channelsBad: 'The channel table was not saved: ',
   channelsPath: 'The table lives in',
   thoughtsListTitle: 'Thought list',
-  thoughtsListDesc: 'These little thoughts ride only on chat wake-ups: a hit is placed as-is right before the closing line. One per line, up to 50 entries of 80 characters; empty means none.',
+  thoughtsListDesc: 'Keep the little thoughts you want to hand to the pet here; one is drawn at random whenever a thought triggers. Keep them light like the examples, not orders. One per line, up to 50 entries of 80 characters; empty means none.',
   thoughtsPlaceholder: 'Perhaps drop by that site for a bit.\nPerhaps draw something.',
   thoughtsSave: 'Save the thought list',
   thoughtsSaved: 'Saved; the next chat wake-up can draw from it.',
