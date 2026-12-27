@@ -197,7 +197,7 @@ const zh: RhythmUi = {
   onlyWhenIdleTitle: '只在桌宠空闲时唤醒',
   onlyWhenIdleDescription: '桌宠正在跑模型或执行工具时先不唤醒，等这一轮结束。默认打开，避免打断桌宠手上的事。',
   recordHintTitle: '唤醒时顺带提醒桌宠完善日志',
-  recordHintDescription: '开启后会在每次「搭话唤醒」中附加一句完善日志的提醒，文案可在「作息提示」也修改。如发现桌宠写日志的行为出现惰性，丢失很多日常细节的时候可以尝试开启本功能。默认关。',
+  recordHintDescription: '开启后会在每次「搭话唤醒」中附加一句完善日志的提醒，文案可在「作息提示」页修改。如发现桌宠写日志的行为出现惰性，丢失很多日常细节的时候可以尝试开启本功能。默认关。',
   thoughtsEnabledTitle: '启用念头',
   thoughtsEnabledDescription: '搭话唤醒时按概率随手带一句你写在念头清单里的小主意。默认关；关掉时正文一个字都不变。',
   thoughtChanceTitle: '念头概率',
