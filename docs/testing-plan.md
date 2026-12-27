@@ -392,3 +392,14 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 - 修法：记住 `cardEl`，`appendMode` 下重画用 `replaceWith` 原位替换。
 - 本地：假 DOM 加 `parentNode / remove / replaceWith`；新增 6 条断言；`check` PASS、`smoke` 750 条全绿。1.3.1 的 tgz 与离线 zip 已打。
 - 待真机复测：装 1.3.1 后在念头页点两次「保存」/ 对话线索页点两次「保存」，都只留一块；清单在表单下面、渠道表在最后（顺序不变）。
+
+
+**2026-12-27 19:04 念头掷骰 / 抽条 脱机统计（实机反馈：0.5 概率下 12 次唤醒抽中 10 次）**
+
+- 复查代码：`World.pickThought()` 里 `const roll = random(); if (roll < limits.thoughtChance) { ... }`（`random = opts.random ?? Math.random`）；抽条前 `items.filter((line) => line !== last)` 去掉上一条，`index = Math.floor(random() * candidates.length)` 均匀取；`out-of-window / empty / disabled` 不掷骰。逻辑没有偏置。
+- 新脚本 `scripts/sim-thoughts.mjs` 走真实 `World.pickThought()`（不另抄一份逻辑），chance=0.5、清单 5 条：
+  - 真实 `Math.random` 200,000 次：抽中 100,150 = **50.08%**（z = 0.67）；上一掷中→这一掷也中 50.02%；五条 19984 / 20136 / 20013 / 19899 / 20118，卡方 **1.92**（df 4，< 18.47 均匀）；连抽同条 **0** 次；按 12 次一组切 16666 组，≥10 次抽中的比例 **1.93%**（理论 1.93%）。
+  - 固定种子 mulberry32 200,000 次：50.09%（z = 0.81）；卡方 1.80；连抽 0；12 次组 1.89%。
+- 结论：机制无偏。0.5 概率下 12 次里 ≥10 次抽中的概率 = 79/4096 ≈ **1.93%**（约 52 天遇上一次；两边极端 ≤2 也算上 3.86%），是会碰到的运气，不是 bug。
+- `scripts/smoke.mjs` 新增 3 条固定种子（mulberry32）统计断言（6000 次：抽中率 ±5%、每条份额 ±6%、不连抽）；共 **753** 条全绿。
+- 口径提醒：`out-of-window / empty` 不掷骰——若那 12 次唤醒里有一部分是「没掷」，就不该算进分母。

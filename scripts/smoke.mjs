@@ -4385,6 +4385,41 @@ console.log('thoughts: a missed roll is a quiet no-op:');
   await zero.world.stop();
 }
 
+console.log('thoughts: the dice and the draw are fair (seeded simulation):');
+{
+  at('2026-11-02T09:00:00+08:00');
+  const items = ['或许可以去B站逛逛。', '或许可以画幅画。', '或许可以读几页书。', '或许可以听听歌。', '或许可以早点睡。'];
+  const h = harness({ quietMinutes: 10, thoughtsEnabled: true, thoughtChance: 0.5 });
+  writeThoughts(h, items);
+  // 固定的 mulberry32：每次跑都是同一串数，统计断言不会偶尔抖失败。
+  let seed = 0x5eed1234;
+  h.world.opts.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  await boot(h);
+  h.world.readThoughts = () => ({ items, problems: [] });
+  const N = 6000;
+  let picked = 0;
+  const counts = new Map(items.map((line) => [line, 0]));
+  let repeats = 0;
+  let prev = null;
+  for (let i = 0; i < N; i += 1) {
+    const result = h.world.pickThought(clock, true);
+    if (result.outcome !== 'picked') continue;
+    picked += 1;
+    counts.set(result.text, (counts.get(result.text) ?? 0) + 1);
+    if (result.text === prev) repeats += 1;
+    prev = result.text;
+  }
+  check('dice: 6000 rolls at chance 0.5 land near half', Math.abs(picked / N - 0.5) < 0.05, String(picked / N));
+  check('draw: every line gets a comparable share', [...counts.values()].every((n) => Math.abs(n / picked - 0.2) < 0.06), JSON.stringify([...counts.values()]));
+  check('draw: never the same line twice in a row', repeats === 0, String(repeats));
+  await h.world.stop();
+}
+
 console.log('thoughts: the window and the empty list gate the roll:');
 {
   at('2026-11-02T09:00:00+08:00');
