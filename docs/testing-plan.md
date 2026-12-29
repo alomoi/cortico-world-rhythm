@@ -410,3 +410,10 @@ run `r-20261114-190647-8781`（19:06:47 起，跨越整夜），真实部署参�
 - 离线安装：`dist/cortico-world-rhythm-1.3.2-offline.zip` 解包目录跑 `install.bat` → `已安装版本：1.3.2` / `[OK] 装好了`；重启 `作息:启动`，`status.json` version 1.3.2。
 - 截图：headless Edge 重新截 02-rhythm（含记日志开关）与 05-thoughts（含念头清单），其余旧图改名顺延；`check.mjs` 校验 8 张图都在、离线脚本都写 1.3.2。
 - 未做真机整天测试：1.3.2 的改动均有本地假时钟/假宿主断言覆盖；真机一周期仍建议由主人在自己机器上跑。
+
+**2026-12-29 真机整周期测试通过 + 1.3.2 发布**
+
+- 主人用 `dist/cortico-world-rhythm-1.3.2-offline.zip` 在真机跑完整作息周期，未报异常；随后实机删除离线版、改从市场安装市场版成功，一切正常。
+- 1.3.2 已发布：npm `latest`=1.3.2（31 files），GitHub Release `v1.3.2`（附 tgz 553311 字节 / 离线 zip 558849 字节），`[sync]` issue #1543 已同步，市场 `catalog.json` 1.3.2 + 8 张截图。
+- 发布后在认证 issue #1330 回帖确认 `verifySpeakReceipts` 默认关；仓库工作树干净，`check.mjs` PASS、`smoke.mjs` 788 条全绿。
+- 主人提醒：跳版发布时最新版本 CHANGELOG 要合并中间未发布版本的用户可见变更；本次不修正，下次执行（规则已记进 handoff 与 bigfatfish）。
